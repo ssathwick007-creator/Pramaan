@@ -51,11 +51,11 @@ export function CreateTransactionPage() {
             <span>Back to Transactions</span>
           </Link>
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#142B55] text-white">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#DBEAFE] bg-[#EDF5FC] text-[#2563EB]">
               <FolderKanban className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
-              <h1 className="text-xl sm:text-2xl font-extrabold tracking-[-0.02em] text-[#17243A]">
+              <h1 className="text-xl sm:text-2xl font-extrabold tracking-[-0.02em] text-[#172B4D]">
                 Create Payment Claim Transaction
               </h1>
               <p className="text-sm text-[#667085]">

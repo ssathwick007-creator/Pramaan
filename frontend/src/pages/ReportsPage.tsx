@@ -63,10 +63,6 @@ export function ReportsPage() {
   const txnSelectId = useId();
 
   useEffect(() => {
-    document.title = "Reports & Evidence Dossiers | PRAMAAN";
-  }, []);
-
-  useEffect(() => {
     const paramId = routeTxnId ?? searchParams.get("transactionId");
     if (paramId) setSelectedTxnId(paramId);
   }, [routeTxnId, searchParams]);
@@ -152,11 +148,11 @@ export function ReportsPage() {
         <div className="space-y-0.5">
           <Link
             to={`/documents/${row.document_id}/review`}
-            className="text-xs font-bold text-[#142B55] hover:text-[#2563EB] hover:underline"
+            className="text-xs font-bold text-[#2563EB] hover:text-[#1D4ED8] hover:underline"
           >
             {row.title}
           </Link>
-          <p className="text-[11px] text-[#667085]">
+          <p className="text-[11px] text-[#64748B]">
             {row.original_filename} • {formatFileSize(row.file_size_bytes)}
           </p>
         </div>
@@ -166,7 +162,7 @@ export function ReportsPage() {
       key: "category",
       header: "Category",
       render: (row) => (
-        <span className="text-xs font-semibold capitalize text-[#17243A]">
+        <span className="text-xs font-semibold capitalize text-[#172B4D]">
           {row.category.replaceAll("_", " ")}
         </span>
       ),
@@ -174,7 +170,7 @@ export function ReportsPage() {
     {
       key: "version",
       header: "Version",
-      render: (row) => <Badge tone="navy">v{row.version_number}</Badge>,
+      render: (row) => <Badge tone="blue">v{row.version_number}</Badge>,
     },
     {
       key: "checksum",
@@ -188,7 +184,7 @@ export function ReportsPage() {
       header: "Extraction Confidence",
       align: "right",
       render: (row) => (
-        <span className="text-xs font-semibold text-[#17243A] tabular-nums">
+        <span className="text-xs font-semibold text-[#172B4D] tabular-nums">
           {row.overall_confidence !== null
             ? `${Math.round(row.overall_confidence * 100)}%`
             : row.extraction_status ?? "Not run"}
@@ -200,21 +196,17 @@ export function ReportsPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="rounded-2xl border border-[#E3E8EF] bg-white p-5 sm:p-6 pramaan-evidence-grid shadow-[0_1px_3px_rgba(20,43,85,0.04)]">
+      <div className="rounded-2xl border border-[#E2EAF3] bg-white p-5 sm:p-6 shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-start gap-3.5">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#2563EB]/20 bg-[#2563EB]/10 text-[#2563EB]">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#DBEAFE] bg-[#EDF5FC] text-[#2563EB]">
               <ProductIcon name="reports" className="h-[22px] w-[22px]" />
             </div>
-            <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge tone="navy">Audit-Ready Exports</Badge>
-                <Badge tone="teal">Verified Provenance</Badge>
-              </div>
-              <h1 className="text-xl sm:text-2xl font-extrabold tracking-[-0.02em] text-[#17243A]">
+            <div className="space-y-1">
+              <h2 className="text-lg sm:text-xl font-extrabold tracking-[-0.02em] text-[#172B4D]">
                 Evidence Readiness Reports &amp; Dossiers
-              </h1>
-              <p className="max-w-3xl text-xs sm:text-sm text-[#667085]">
+              </h2>
+              <p className="max-w-3xl text-xs sm:text-sm text-[#64748B]">
                 Compile verifiable Evidence Readiness dossiers combining transaction ledger facts,
                 SHA-256 document checksums, cross-document discrepancies, and chronological timelines.
               </p>

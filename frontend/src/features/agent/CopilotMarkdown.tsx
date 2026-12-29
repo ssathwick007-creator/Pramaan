@@ -22,7 +22,7 @@ function renderInlineSpans(text: string): ReactNode[] {
       nodes.push(
         <code
           key={`c-${keyIdx++}`}
-          className="rounded bg-[#F1F5F9] px-1.5 py-0.5 font-mono text-[12px] text-[#142B55]"
+          className="rounded bg-[#EFF6FF] px-1.5 py-0.5 font-mono text-[12px] text-[#2563EB]"
         >
           {token.slice(1, -1)}
         </code>,

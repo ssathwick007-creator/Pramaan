@@ -240,7 +240,7 @@ export function AppShell() {
     return () => {
       cancelled = true;
     };
-  }, [business?.id, location.pathname, setSourceNotifications]);
+  }, [business?.id, setSourceNotifications]);
 
   const openMobileDrawer = () => {
     const dialog = drawerRef.current;

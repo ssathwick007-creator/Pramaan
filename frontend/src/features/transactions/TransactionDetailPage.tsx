@@ -472,21 +472,18 @@ export function TransactionDetailPage() {
             {CONNECTED_EVIDENCE_MODULES.map(({ key, title, desc, cta, to, iconName }) => (
               <div
                 key={key}
-                className="flex flex-col justify-between gap-3 rounded-xl border border-[#E3E8EF] bg-[#F8FAFC] p-4"
+                className="flex flex-col justify-between gap-3 rounded-xl border border-[#E2EAF3] bg-[#F5F9FE] p-4"
               >
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#2563EB]/15 bg-[#2563EB]/8 text-[#142B4D]">
-                      <ProductIcon name={iconName} className="h-[22px] w-[22px]" />
-                    </div>
-                    <Badge tone="teal">Active</Badge>
+                  <div className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#DBEAFE] bg-white text-[#2563EB]">
+                    <ProductIcon name={iconName} className="h-[22px] w-[22px]" />
                   </div>
-                  <h3 className="text-sm font-bold text-[#17243A]">{title}</h3>
-                  <p className="text-xs leading-relaxed text-[#667085]">{desc}</p>
+                  <h3 className="text-sm font-bold text-[#172B4D]">{title}</h3>
+                  <p className="text-xs leading-relaxed text-[#64748B]">{desc}</p>
                 </div>
                 <Link
                   to={to(txn.id)}
-                  className="inline-flex h-8.5 items-center justify-center rounded-lg border border-[#CBD5E1] bg-white px-3 text-xs font-bold text-[#142B55] hover:border-[#2563EB] hover:text-[#2563EB]"
+                  className="inline-flex h-8.5 items-center justify-center rounded-lg border border-[#E2EAF3] bg-white px-3 text-xs font-bold text-[#172B4D] hover:border-[#2563EB] hover:text-[#2563EB]"
                 >
                   {cta}
                 </Link>

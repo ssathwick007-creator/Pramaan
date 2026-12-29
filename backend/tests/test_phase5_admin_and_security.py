@@ -480,6 +480,8 @@ class Phase5AdminAndSecurityTests(unittest.TestCase):
         ov_check = admin_client.get("/api/v1/admin/overview?range=30d").json()
         self.assertIn("completed_verifications", ov_check)
         self.assertEqual(ov_check["pending_verifications"], 1)
+        ver_dist_keys = {seg["key"] for seg in ov_check["distributions"]["transactions_by_verification"]}
+        self.assertIn("incomplete", ver_dist_keys)
         txn_events = [e for e in ov_check["recent_activity"] if e["category"] == "transaction"]
         self.assertGreaterEqual(len(txn_events), 1)
         self.assertEqual(txn_events[0]["workspace_name"], "Analytics Precision LLP")

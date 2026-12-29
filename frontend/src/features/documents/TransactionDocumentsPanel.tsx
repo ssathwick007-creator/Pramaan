@@ -2,10 +2,10 @@ import {
   CheckCircle2,
   Download,
   Eye,
+  FileCheck2,
   FileUp,
   FolderOpen,
   RefreshCw,
-  Sparkles,
   Trash2,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
@@ -176,9 +176,9 @@ export function TransactionDocumentsPanel({
       <div className="flex flex-wrap items-center gap-1.5 shrink-0">
         <Link
           to={`/documents/${doc.id}/review`}
-          className="inline-flex h-8.5 items-center gap-1.5 rounded-lg bg-[#142B55] px-3 text-xs font-semibold text-white hover:bg-[#102243]"
+          className="inline-flex h-8.5 items-center gap-1.5 rounded-lg bg-[#2563EB] px-3 text-xs font-semibold text-white hover:bg-[#1D4ED8]"
         >
-          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+          <FileCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
           <span>{doc.latest_extraction_run_id ? "Review" : "Extract"}</span>
         </Link>
         <Button
@@ -192,7 +192,7 @@ export function TransactionDocumentsPanel({
         </Button>
         <a
           href={getDocumentContentUrl(doc.id, { download: true })}
-          className="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-[#E3E8EF] bg-white px-2.5 text-xs font-semibold text-[#17243A] hover:bg-[#F5F7FA]"
+          className="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-[#E2EAF3] bg-white px-2.5 text-xs font-semibold text-[#172B4D] hover:bg-[#EDF5FC]"
           aria-label={`Download ${doc.title}`}
         >
           <Download className="h-3.5 w-3.5" aria-hidden="true" />

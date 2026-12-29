@@ -734,6 +734,24 @@ export interface AgentInlineFindingCard {
 
 export type AgentReviewStatus = "verified" | "uncertain" | "missing" | "attention_required";
 
+export type AgentSectionKey =
+  | "executive_summary"
+  | "transaction_overview"
+  | "key_findings"
+  | "evidence_assessment"
+  | "discrepancies"
+  | "risk_assessment"
+  | "recommended_actions"
+  | "supporting_evidence"
+  | "final_assessment"
+  | "limitations";
+
+export interface AgentFinalAssessment {
+  readiness_status: string;
+  reason: string;
+  can_establish_readiness: boolean;
+}
+
 export interface AgentComparisonRow {
   dimension: string;
   po_value: string | null;
@@ -796,6 +814,8 @@ export interface AgentMessagePublic {
   comparison_rows?: AgentComparisonRow[];
   finding_cards?: AgentInlineFindingCard[];
   action_links?: AgentActionRecommendation[];
+  final_assessment?: AgentFinalAssessment | null;
+  relevant_sections?: AgentSectionKey[];
   caveat: string | null;
   citations: AgentSourceCitation[];
   ai_provider: string | null;

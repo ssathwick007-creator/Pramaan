@@ -133,14 +133,14 @@ export function DocumentPreviewModal({
                 href={inlineUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-[#E3E8EF] bg-white px-3 text-xs font-semibold text-[#17243A] hover:bg-[#F5F7FA]"
+                className="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-[#E2EAF3] bg-white px-3 text-xs font-semibold text-[#172B4D] hover:bg-[#EDF5FC]"
               >
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Open in Tab</span>
               </a>
               <a
                 href={downloadUrl}
-                className="inline-flex h-8.5 items-center gap-1.5 rounded-lg bg-[#142B55] px-3 text-xs font-semibold text-white hover:bg-[#102243]"
+                className="inline-flex h-8.5 items-center gap-1.5 rounded-lg bg-[#2563EB] px-3 text-xs font-semibold text-white hover:bg-[#1D4ED8]"
               >
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Download</span>

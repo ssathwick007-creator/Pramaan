@@ -3,12 +3,11 @@ import {
   ChevronRight,
   Download,
   Eye,
+  FileCheck2,
   FileUp,
   FolderOpen,
   RefreshCw,
   Search,
-  ShieldCheck,
-  Sparkles,
   Trash2,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
@@ -76,10 +75,6 @@ export function DocumentsPage() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   useEffect(() => {
-    document.title = "Document Centre | PRAMAAN";
-  }, []);
-
-  useEffect(() => {
     const timer = window.setTimeout(() => {
       setDebouncedSearch(searchInput.trim());
       setPage(1);
@@ -87,30 +82,41 @@ export function DocumentsPage() {
     return () => window.clearTimeout(timer);
   }, [searchInput]);
 
+  useEffect(() => {
+    let active = true;
+    listTransactions({ page: 1, page_size: 100, sort_by: "updated_at", sort_order: "desc" })
+      .then((txnsRes) => {
+        if (!active) return;
+        setTxnOptions(
+          txnsRes.items
+            .filter((t) => t.status !== "archived")
+            .map((t) => ({
+              id: t.id,
+              transaction_code: t.transaction_code,
+              title: t.title,
+              buyer_name: t.buyer_name,
+              status: t.status,
+            })),
+        );
+      })
+      .catch(() => {
+        // Upload modal handles empty transaction list cleanly if fetch fails
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const loadDocuments = useCallback(async () => {
     setLoading(true);
     try {
-      const [docsRes, txnsRes] = await Promise.all([
-        listBusinessDocuments({
-          category: categoryFilter === "all" ? undefined : categoryFilter,
-          search: debouncedSearch || undefined,
-          page,
-          page_size: 15,
-        }),
-        listTransactions({ page: 1, page_size: 100, sort_by: "updated_at", sort_order: "desc" }),
-      ]);
+      const docsRes = await listBusinessDocuments({
+        category: categoryFilter === "all" ? undefined : categoryFilter,
+        search: debouncedSearch || undefined,
+        page,
+        page_size: 15,
+      });
       setDocsData(docsRes);
-      setTxnOptions(
-        txnsRes.items
-          .filter((t) => t.status !== "archived")
-          .map((t) => ({
-            id: t.id,
-            transaction_code: t.transaction_code,
-            title: t.title,
-            buyer_name: t.buyer_name,
-            status: t.status,
-          })),
-      );
       setError(null);
     } catch (err) {
       setError(
@@ -161,7 +167,7 @@ export function DocumentsPage() {
             <button
               type="button"
               onClick={() => setPreviewDocId(row.id)}
-              className="truncate text-left font-bold text-[#17243A] hover:text-[#2563EB] hover:underline cursor-pointer"
+              className="truncate text-left font-bold text-[#172B4D] hover:text-[#2563EB] hover:underline cursor-pointer"
             >
               {row.title}
             </button>
@@ -172,7 +178,7 @@ export function DocumentsPage() {
               confidence={row.latest_extraction_confidence}
             />
           </div>
-          <p className="truncate text-xs text-[#667085]">
+          <p className="truncate text-xs text-[#64748B]">
             {row.original_filename} &middot;{" "}
             <span className="tabular-nums">{formatFileSize(row.file_size_bytes)}</span>
           </p>
@@ -191,11 +197,11 @@ export function DocumentsPage() {
         <div className="space-y-0.5">
           <Link
             to={`/transactions/${row.transaction_id}`}
-            className="font-mono text-xs font-bold text-[#142B55] hover:text-[#2563EB] hover:underline"
+            className="font-mono text-xs font-bold text-[#2563EB] hover:text-[#1D4ED8] hover:underline"
           >
             {row.transaction_code}
           </Link>
-          <p className="truncate text-xs text-[#667085] max-w-[200px]">{row.buyer_name}</p>
+          <p className="truncate text-xs text-[#64748B] max-w-[200px]">{row.buyer_name}</p>
         </div>
       ),
     },
@@ -204,8 +210,8 @@ export function DocumentsPage() {
       header: "Uploaded By",
       render: (row) => (
         <div className="space-y-0.5 text-xs">
-          <p className="font-semibold text-[#17243A]">{row.uploaded_by_name ?? "Team Member"}</p>
-          <p className="text-[#667085] tabular-nums">{formatDateTime(row.updated_at)}</p>
+          <p className="font-semibold text-[#172B4D]">{row.uploaded_by_name ?? "Team Member"}</p>
+          <p className="text-[#64748B] tabular-nums">{formatDateTime(row.updated_at)}</p>
         </div>
       ),
     },
@@ -217,9 +223,9 @@ export function DocumentsPage() {
         <div className="inline-flex items-center justify-end gap-1">
           <Link
             to={`/documents/${row.id}/review`}
-            className="inline-flex h-8.5 items-center gap-1 rounded-lg bg-[#142B55] px-2.5 text-xs font-semibold text-white hover:bg-[#102243]"
+            className="inline-flex h-8.5 items-center gap-1 rounded-lg bg-[#2563EB] px-2.5 text-xs font-semibold text-white hover:bg-[#1D4ED8]"
           >
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+            <FileCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{row.latest_extraction_run_id ? "Review" : "Extract"}</span>
           </Link>
           <Button
@@ -233,7 +239,7 @@ export function DocumentsPage() {
           </Button>
           <a
             href={getDocumentContentUrl(row.id, { download: true })}
-            className="inline-flex h-8.5 items-center gap-1 rounded-lg border border-[#E3E8EF] bg-white px-2.5 text-xs font-semibold text-[#17243A] hover:bg-[#F5F7FA]"
+            className="inline-flex h-8.5 items-center gap-1 rounded-lg border border-[#E2EAF3] bg-white px-2.5 text-xs font-semibold text-[#172B4D] hover:bg-[#EDF5FC]"
             aria-label={`Download ${row.title}`}
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
@@ -281,23 +287,19 @@ export function DocumentsPage() {
   return (
     <div className="space-y-6">
       {/* Workspace Header */}
-      <div className="rounded-2xl border border-[#E3E8EF] bg-white p-5 sm:p-6 pramaan-evidence-grid shadow-[0_1px_3px_rgba(20,43,85,0.04)]">
+      <div className="rounded-2xl border border-[#E2EAF3] bg-white p-5 sm:p-6 shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3.5">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#2563EB]/20 bg-[#2563EB]/10 text-[#2563EB]">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#DBEAFE] bg-[#EDF5FC] text-[#2563EB]">
               <ProductIcon name="documents" className="h-[22px] w-[22px]" />
             </div>
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-2 rounded-full border border-[#168C83]/25 bg-[#168C83]/8 px-3 py-1 text-xs font-semibold text-[#0F6E67]">
-                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Private Evidence Vault</span>
-              </div>
-              <h1 className="text-2xl font-extrabold tracking-[-0.02em] text-[#17243A]">
+            <div className="space-y-1">
+              <h2 className="text-lg sm:text-xl font-extrabold tracking-[-0.02em] text-[#172B4D]">
                 Document Centre
-              </h1>
-              <p className="max-w-2xl text-sm text-[#667085]">
-                Securely manage Purchase Orders, Tax Invoices, Delivery Challans, Goods Receipt
-                Notes, and supporting payment evidence across your business workspace.
+              </h2>
+              <p className="max-w-2xl text-xs sm:text-sm text-[#64748B]">
+                Manage Purchase Orders, Tax Invoices, Delivery Challans, Goods Receipt Notes, and
+                supporting payment evidence across your business workspace.
               </p>
             </div>
           </div>
@@ -352,7 +354,7 @@ export function DocumentsPage() {
                 action={
                   <Link
                     to="/transactions/new"
-                    className="inline-flex h-9 items-center justify-center rounded-lg bg-[#142B55] px-4 text-xs font-semibold text-white hover:bg-[#102243]"
+                    className="inline-flex h-9 items-center justify-center rounded-lg bg-[#2563EB] px-4 text-xs font-semibold text-white hover:bg-[#1D4ED8]"
                   >
                     Create Transaction
                   </Link>
@@ -392,14 +394,14 @@ export function DocumentsPage() {
                     }}
                     className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                       active
-                        ? "border-[#142B55] bg-[#142B55] text-white"
-                        : "border-[#E3E8EF] bg-white text-[#475569] hover:bg-[#F5F7FA]"
+                        ? "border-[#2563EB] bg-[#2563EB] text-white"
+                        : "border-[#E2EAF3] bg-white text-[#64748B] hover:bg-[#EDF5FC] hover:text-[#172B4D]"
                     }`}
                   >
                     <span>{tab.label}</span>
                     <span
                       className={`rounded-full px-1.5 py-0.2 text-[10px] tabular-nums ${
-                        active ? "bg-white/20 text-white" : "bg-[#F5F7FA] text-[#667085]"
+                        active ? "bg-white/20 text-white" : "bg-[#F5F9FE] text-[#64748B]"
                       }`}
                     >
                       {tab.count}
@@ -523,9 +525,9 @@ export function DocumentsPage() {
                     <div className="flex flex-wrap items-center gap-2 pt-1">
                       <Link
                         to={`/documents/${row.id}/review`}
-                        className="inline-flex h-8.5 items-center gap-1.5 rounded-lg bg-[#142B55] px-3 text-xs font-semibold text-white"
+                        className="inline-flex h-8.5 items-center gap-1.5 rounded-lg bg-[#2563EB] px-3 text-xs font-semibold text-white hover:bg-[#1D4ED8]"
                       >
-                        <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                        <FileCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>{row.latest_extraction_run_id ? "Review" : "Extract"}</span>
                       </Link>
                       <Button
@@ -539,7 +541,7 @@ export function DocumentsPage() {
                       </Button>
                       <a
                         href={getDocumentContentUrl(row.id, { download: true })}
-                        className="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-[#E3E8EF] bg-white px-2.5 text-xs font-semibold text-[#17243A]"
+                        className="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-[#E2EAF3] bg-white px-2.5 text-xs font-semibold text-[#172B4D] hover:bg-[#EDF5FC]"
                       >
                         <Download className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Download</span>

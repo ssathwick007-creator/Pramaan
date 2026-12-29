@@ -4,7 +4,7 @@ import { useAuth } from "@/features/auth/AuthContext";
 
 function SessionCheckScreen() {
   return (
-    <div className="min-h-dvh bg-[#F5F7FA] p-6 sm:p-10">
+    <div className="min-h-dvh bg-[#F5F9FE] p-6 sm:p-10">
       <div className="mx-auto max-w-5xl space-y-4">
         <Skeleton className="h-14 w-56 rounded-2xl" />
         <Skeleton className="h-44 w-full rounded-2xl" />

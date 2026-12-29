@@ -548,3 +548,24 @@ class Phase34VerificationApiTests(unittest.TestCase):
                     command.upgrade(alembic_cfg, "head")
                 finally:
                     get_settings.cache_clear()
+
+    def test_incomplete_verification_propagates_to_analytics_and_agent(self) -> None:
+        client, csrf, _reg, txn_id = self._register_and_txn("inc@verify.in", "Incomplete Check LLP")
+        ver = client.post(f"/api/v1/transactions/{txn_id}/verify", headers={"X-CSRF-Token": csrf})
+        self.assertEqual(ver.status_code, 200, ver.text)
+        self.assertEqual(ver.json()["overall_status"], "incomplete")
+
+        analytics = client.get("/api/v1/transactions/analytics?range=30d")
+        self.assertEqual(analytics.status_code, 200, analytics.text)
+        abody = analytics.json()
+        self.assertEqual(abody["incomplete_claims"], 1)
+        self.assertEqual(abody["attention_claims"], 1)
+        self.assertEqual(abody["pending_claims"], 0)
+        self.assertEqual(abody["recent_transactions"][0]["verification_status"], "incomplete")
+
+        agent_sum = client.get(f"/api/v1/transactions/{txn_id}/agent/summary")
+        self.assertEqual(agent_sum.status_code, 200, agent_sum.text)
+        self.assertEqual(
+            agent_sum.json()["transaction_snapshot"]["verification_status"],
+            "Incomplete Evidence",
+        )

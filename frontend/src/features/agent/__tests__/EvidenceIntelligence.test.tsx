@@ -598,8 +598,10 @@ describe("Phase 3.5 Evidence Intelligence UI & Source Navigation", () => {
     expect(await screen.findByText("Follow-up answered.")).toBeInTheDocument();
     expect(api.postAgentChat).toHaveBeenCalledTimes(2);
 
-    // Clear conversation calls backend DELETE endpoint cleanly
+    // Clear conversation opens confirmation dialog and deletes only after confirmation
     await user.click(screen.getByRole("button", { name: "Clear conversation" }));
+    expect(await screen.findByText("Clear this conversation?")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Confirm Clear" }));
     expect(api.clearAgentConversation).toHaveBeenCalledWith("txn-1", "conv-copilot");
 
     // Drawer Summary & Gaps tab switch shows readiness / evidence brief
@@ -841,5 +843,106 @@ describe("Phase 3.5 Evidence Intelligence UI & Source Navigation", () => {
     // Action Center Run Verification invokes runTransactionVerification
     await user.click(screen.getByRole("button", { name: /Run Verification/i }));
     expect(api.runTransactionVerification).toHaveBeenCalledWith("txn-1");
+  });
+
+  it("renders FinalAssessmentCard, zero-evidence guidance, regenerate action, empty input guard, and 503 AI unavailable state", async () => {
+    const user = userEvent.setup({ delay: null });
+    vi.mocked(api.getAgentSummary).mockResolvedValue(
+      makeSummary({
+        documents_total: 0,
+        has_verification_run: false,
+        verification_status: null,
+        open_findings_count: 0,
+        finding_interpretations: [],
+      }),
+    );
+
+    const zeroDocReply: AgentChatResponse = {
+      conversation_id: "conv-zero",
+      transaction_id: "txn-1",
+      user_message: {
+        id: "m-zu1",
+        conversation_id: "conv-zero",
+        role: "user",
+        content: "Analyze this transaction.",
+        evidence_status: null,
+        stale_verification_flag: false,
+        confirmed_findings_summary: [],
+        missing_or_uncertain_notes: [],
+        recommended_next_steps: [],
+        caveat: null,
+        citations: [],
+        ai_provider: null,
+        ai_model: null,
+        created_at: "2026-10-16T10:00:00Z",
+      },
+      assistant_message: {
+        id: "m-za1",
+        conversation_id: "conv-zero",
+        role: "assistant",
+        content: "Required supporting documents have not been uploaded yet.",
+        evidence_status: "insufficient_evidence",
+        response_mode: "analytical",
+        review_status: "missing",
+        stale_verification_flag: false,
+        confirmed_findings_summary: [],
+        missing_or_uncertain_notes: [],
+        recommended_next_steps: ["Upload the Purchase Order."],
+        final_assessment: {
+          readiness_status: "Not established",
+          reason: "Required supporting evidence is unavailable.",
+          can_establish_readiness: false,
+        },
+        relevant_sections: [
+          "executive_summary",
+          "recommended_actions",
+          "final_assessment",
+        ],
+        caveat: null,
+        citations: [],
+        ai_provider: "gemini",
+        ai_model: "gemini-2.5-flash",
+        created_at: "2026-10-16T10:00:01Z",
+      },
+    };
+    vi.mocked(api.postAgentChat)
+      .mockResolvedValueOnce(zeroDocReply)
+      .mockRejectedValueOnce(
+        new api.ApiRequestError(
+          "Gemini API key is not configured. AI provider unavailable.",
+          503,
+        ),
+      );
+
+    render(
+      <MemoryRouter>
+        <EvidenceIntelligencePage />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("No supporting documents uploaded yet")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "PRAMAAN Evidence Intelligence" }),
+    ).toBeInTheDocument();
+
+    const submitBtn = screen.getByRole("button", { name: /Ask Copilot/i });
+    expect(submitBtn).toBeDisabled();
+
+    const textarea = screen.getByLabelText("Ask Evidence Intelligence question");
+    await user.type(textarea, "   ");
+    expect(submitBtn).toBeDisabled();
+
+    await user.clear(textarea);
+    await user.type(textarea, "Analyze this transaction.");
+    await user.click(submitBtn);
+
+    expect(await screen.findByText("Payment readiness: Not established")).toBeInTheDocument();
+    expect(screen.getByText(/Required supporting evidence is unavailable/i)).toBeInTheDocument();
+
+    // Regenerate triggers another call for the same user question, and 503 displays AI unavailable notice
+    await user.click(screen.getByRole("button", { name: "Regenerate response" }));
+    expect(api.postAgentChat).toHaveBeenCalledTimes(2);
+    expect(await screen.findByText("AI provider temporarily unavailable")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry Question" })).toBeInTheDocument();
   });
 });

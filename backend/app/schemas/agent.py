@@ -279,6 +279,27 @@ class AgentComparisonRow(BaseModel):
 
 AgentReviewStatus = Literal["verified", "uncertain", "missing", "attention_required"]
 
+AgentSectionKey = Literal[
+    "executive_summary",
+    "transaction_overview",
+    "key_findings",
+    "evidence_assessment",
+    "discrepancies",
+    "risk_assessment",
+    "recommended_actions",
+    "supporting_evidence",
+    "final_assessment",
+    "limitations",
+]
+
+
+class AgentFinalAssessment(BaseModel):
+    """Deterministic readiness assessment grounded strictly in verification rules."""
+
+    readiness_status: str
+    reason: str
+    can_establish_readiness: bool = False
+
 
 class AIAgentStructuredPayload(BaseModel):
     """Strict Pydantic schema enforced on Gemini agent outputs."""
@@ -298,6 +319,7 @@ class AIAgentStructuredPayload(BaseModel):
     checklist_items: list[str] = Field(default_factory=list)
     cited_document_ids: list[str] = Field(default_factory=list)
     cited_finding_rule_codes: list[str] = Field(default_factory=list)
+    relevant_sections: list[str] = Field(default_factory=list)
     cited_references: list[dict[str, Any]] = Field(default_factory=list)
     action_targets: list[dict[str, Any]] = Field(default_factory=list)
     caveat: str | None = None
@@ -335,6 +357,8 @@ class AgentMessagePublic(BaseModel):
     comparison_rows: list[AgentComparisonRow] = Field(default_factory=list)
     finding_cards: list[AgentInlineFindingCard] = Field(default_factory=list)
     action_links: list[AgentActionRecommendation] = Field(default_factory=list)
+    final_assessment: AgentFinalAssessment | None = None
+    relevant_sections: list[str] = Field(default_factory=list)
     caveat: str | None = None
     citations: list[AgentSourceCitation] = Field(default_factory=list)
     ai_provider: str | None = None

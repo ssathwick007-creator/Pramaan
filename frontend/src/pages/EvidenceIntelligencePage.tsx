@@ -1,8 +1,8 @@
 import {
   AlertTriangle,
+  ArrowDown,
   ArrowRight,
   ArrowUpRight,
-  Bot,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -13,6 +13,7 @@ import {
   FileText,
   FolderKanban,
   GitCompareArrows,
+  Info,
   ListChecks,
   MessageSquarePlus,
   Play,
@@ -21,7 +22,6 @@ import {
   Send,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -45,6 +45,7 @@ import {
   CardHeader,
   CardTitle,
   EmptyState,
+  Modal,
   ProductIcon,
   Skeleton,
 } from "@/components/ui";
@@ -136,7 +137,7 @@ const COPILOT_STARTER_CARDS = [
     question:
       "Generate an actionable evidence improvement checklist based on missing files, uncertain OCR fields, and open findings.",
     Icon: ClipboardCheck,
-    accent: "text-[#142B55] bg-[#142B55]/10",
+    accent: "text-[#2563EB] bg-[#EFF6FF]",
   },
 ] as const;
 
@@ -223,10 +224,13 @@ export function EvidenceIntelligencePage({
   const [questionInput, setQuestionInput] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [isClearing, setIsClearing] = useState(false);
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [showScrollToLatest, setShowScrollToLatest] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
   const [lastFailedQuestion, setLastFailedQuestion] = useState<string | null>(null);
 
   const threadEndRef = useRef<HTMLDivElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const loadRequestSeqRef = useRef(0);
 
   useEffect(() => {
@@ -346,7 +350,20 @@ export function EvidenceIntelligencePage({
 
   useEffect(() => {
     threadEndRef.current?.scrollIntoView?.({ behavior: "smooth", block: "end" });
+    setShowScrollToLatest(false);
   }, [messages.length, isSending]);
+
+  const handleThreadScroll = () => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setShowScrollToLatest(distanceFromBottom > 120);
+  };
+
+  const scrollToLatestMessage = () => {
+    threadEndRef.current?.scrollIntoView?.({ behavior: "smooth", block: "end" });
+    setShowScrollToLatest(false);
+  };
 
   const handleSelectTransaction = (txnId: string) => {
     setSelectedTxnId(txnId);
@@ -408,6 +425,7 @@ export function EvidenceIntelligencePage({
       setConversationId(nextConv?.id ?? null);
       setMessages(nextConv?.messages ?? []);
       setIsNewThreadPending(false);
+      setConfirmClearOpen(false);
     } catch (err) {
       setChatError(
         err instanceof ApiRequestError
@@ -416,6 +434,16 @@ export function EvidenceIntelligencePage({
       );
     } finally {
       setIsClearing(false);
+    }
+  };
+
+  const handleRegenerateForMessage = (assistantIdx: number) => {
+    if (!canWrite || isSending) return;
+    for (let i = assistantIdx - 1; i >= 0; i--) {
+      if (messages[i]?.role === "user" && messages[i]?.content.trim()) {
+        void sendQuestion(messages[i]!.content);
+        return;
+      }
     }
   };
 
@@ -507,240 +535,341 @@ export function EvidenceIntelligencePage({
   }, [suggestions, starterCardsToRender]);
 
   const renderCopilotChatPanel = () => (
-    <Card className={`flex flex-col ${isDrawer ? "min-h-0 flex-1 overflow-hidden" : ""}`}>
-      <CardHeader className="shrink-0 border-b border-[#E3E8EF] pb-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#2563EB] text-white">
-              <Bot className="h-4 w-4" aria-hidden="true" />
-            </div>
-            <div>
-              <CardTitle className="text-sm sm:text-base">
-                {isDrawer ? "Copilot Investigation" : "Evidence Intelligence Copilot"}
-              </CardTitle>
-              <CardDescription className="text-xs">
-                Grounded strictly in {summary?.transaction_code} records &amp; verified audit findings
+    <>
+      <Card className={`flex flex-col border-[#E3EAF2] bg-white ${isDrawer ? "min-h-0 flex-1 overflow-hidden" : ""}`}>
+        <CardHeader className="shrink-0 border-b border-[#E3EAF2] pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <CardTitle className="text-sm sm:text-base text-[#17243A]">
+                  PRAMAAN Evidence Intelligence
+                </CardTitle>
+                {summary?.transaction_code ? (
+                  <Badge tone="blue">{summary.transaction_code}</Badge>
+                ) : null}
+              </div>
+              <CardDescription className="text-xs text-[#667085]">
+                Your payment evidence and verification assistant.
               </CardDescription>
             </div>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            {conversations.length > 0 ? (
-              <select
-                aria-label="Conversation history"
-                value={isNewThreadPending ? "__new__" : (conversationId ?? "")}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  if (val === "__new__") {
-                    setIsNewThreadPending(true);
-                    setMessages([]);
-                    return;
-                  }
-                  const found = conversations.find((c) => c.id === val);
-                  setIsNewThreadPending(false);
-                  setConversationId(found?.id ?? null);
-                  setMessages(found?.messages ?? []);
-                }}
-                className="h-8 rounded-lg border border-[#E3E8EF] bg-white px-2 text-xs font-semibold text-[#17243A]"
-              >
-                {isNewThreadPending ? <option value="__new__">New Conversation</option> : null}
-                {conversations.map((conv, idx) => (
-                  <option key={conv.id} value={conv.id}>
-                    Thread #{conversations.length - idx} ({conv.messages.length} msgs)
-                  </option>
-                ))}
-              </select>
-            ) : null}
-            {canWrite ? (
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  setIsNewThreadPending(true);
-                  setMessages([]);
-                  setChatError(null);
-                  setLastFailedQuestion(null);
-                }}
-              >
-                <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>New Thread</span>
-              </Button>
-            ) : null}
-            {canWrite && (conversationId || messages.length > 0) ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={isSending || isClearing}
-                onClick={() => void handleClearConversation()}
-                aria-label="Clear conversation"
-              >
-                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{isClearing ? "Clearing…" : "Clear"}</span>
-              </Button>
-            ) : null}
-            {summary ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                aria-label="Refresh transaction intelligence"
-                onClick={() => void loadTransactionIntelligence(summary.transaction_id)}
-              >
-                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              </Button>
-            ) : null}
-          </div>
-        </div>
-
-        {/* Dynamic contextual suggestion chips when backend provides custom ones */}
-        {extraBackendSuggestions.length > 0 ? (
-          <div className="mt-2.5 flex flex-wrap gap-1.5">
-            {extraBackendSuggestions.map((chip) => (
-              <button
-                key={chip.id}
-                type="button"
-                disabled={isSending || !canWrite}
-                onClick={() => void sendQuestion(chip.question)}
-                className="rounded-full border border-[#E3E8EF] bg-[#F8FAFC] px-3 py-1 text-xs font-semibold text-[#142B55] transition-colors hover:border-[#2563EB]/40 hover:bg-[#EFF6FF] disabled:opacity-50 cursor-pointer"
-              >
-                {chip.label}
-              </button>
-            ))}
-          </div>
-        ) : null}
-      </CardHeader>
-
-      <CardContent
-        className={`flex flex-1 flex-col justify-between gap-3 pt-4 ${isDrawer ? "min-h-0 overflow-hidden" : ""
-          }`}
-      >
-        {/* Scrollable Message Thread or Welcome Experience */}
-        <div
-          className={`space-y-4 overflow-y-auto pr-1 ${isDrawer ? "min-h-0 flex-1" : "max-h-[58vh] min-h-[320px]"
-            }`}
-        >
-          {messages.length === 0 ? (
-            <div className="space-y-4">
-              <div className="rounded-2xl border border-[#E2EAF3] bg-[#F5F9FE] p-4 space-y-2">
-                <div className="inline-flex items-center gap-1.5 rounded-full border border-[#DBEAFE] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#2563EB]">
-                  <Sparkles className="h-3 w-3 text-[#2563EB]" aria-hidden="true" />
-                  <span>Context-Aware Copilot Ready</span>
-                </div>
-                <p className="text-sm font-medium leading-relaxed text-[#172B4D]">
-                  Hello! I&apos;m your Evidence Intelligence Copilot. I can help you understand your
-                  transaction records, investigate evidence gaps, and identify the next steps.
-                </p>
-              </div>
-
-              <div className="grid gap-2.5 sm:grid-cols-2">
-                {starterCardsToRender.map(({ id, label, description, question, Icon, accent }) => (
-                  <button
-                    key={id}
-                    type="button"
-                    disabled={isSending || !canWrite}
-                    onClick={() => void sendQuestion(question)}
-                    className="group flex items-start gap-3 rounded-xl border border-[#E3E8EF] bg-white p-3 text-left transition-all duration-150 hover:border-[#2563EB]/45 hover:bg-[#F8FAFC] disabled:opacity-50 cursor-pointer"
-                  >
-                    <span
-                      className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${accent}`}
-                    >
-                      <Icon className="h-4 w-4" aria-hidden="true" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#17243A] group-hover:text-[#2563EB]">
-                        {label}
-                      </p>
-                      <p className="mt-0.5 text-[11px] leading-snug text-[#667085]">
-                        {description}
-                      </p>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <>
-              {messages.map((msg) => (
-                <CopilotMessageCard key={msg.id} msg={msg} onNavigate={onNavigate} />
-              ))}
-            </>
-          )}
-
-          {isSending ? (
-            <div className="rounded-2xl border border-[#E3E8EF] bg-[#F8FAFC] p-4 space-y-2">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#142B55]">
-                <RefreshCw className="h-3.5 w-3.5 animate-spin text-[#2563EB]" aria-hidden="true" />
-                <span>
-                  Analyzing transaction documents, verification findings, and readiness checks…
-                </span>
-              </div>
-              <Skeleton className="h-4 w-3/4 rounded" />
-              <Skeleton className="h-4 w-1/2 rounded" />
-            </div>
-          ) : null}
-
-          <div ref={threadEndRef} />
-        </div>
-
-        {chatError ? (
-          <AlertBanner
-            tone="error"
-            title="Unable to generate Evidence Intelligence response"
-            description={chatError}
-            action={
-              lastFailedQuestion ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {conversations.length > 0 ? (
+                <select
+                  aria-label="Conversation history"
+                  value={isNewThreadPending ? "__new__" : (conversationId ?? "")}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val === "__new__") {
+                      setIsNewThreadPending(true);
+                      setMessages([]);
+                      return;
+                    }
+                    const found = conversations.find((c) => c.id === val);
+                    setIsNewThreadPending(false);
+                    setConversationId(found?.id ?? null);
+                    setMessages(found?.messages ?? []);
+                  }}
+                  className="h-8 rounded-lg border border-[#E3EAF2] bg-white px-2 text-xs font-semibold text-[#17243A]"
+                >
+                  {isNewThreadPending ? <option value="__new__">New Conversation</option> : null}
+                  {conversations.map((conv, idx) => (
+                    <option key={conv.id} value={conv.id}>
+                      Thread #{conversations.length - idx} ({conv.messages.length} msgs)
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+              {canWrite ? (
                 <Button
                   type="button"
                   variant="secondary"
                   size="sm"
-                  onClick={() => void sendQuestion(lastFailedQuestion)}
+                  onClick={() => {
+                    setIsNewThreadPending(true);
+                    setMessages([]);
+                    setChatError(null);
+                    setLastFailedQuestion(null);
+                  }}
                 >
-                  Retry Question
+                  <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>New Thread</span>
                 </Button>
-              ) : undefined
-            }
-          />
-        ) : null}
-
-        {/* Fixed Multi-line Input Box */}
-        {canWrite ? (
-          <form onSubmit={handleSubmit} className="shrink-0 space-y-2 border-t border-[#E3E8EF] pt-3">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-              <textarea
-                rows={2}
-                value={questionInput}
-                onChange={(e) => setQuestionInput(e.target.value)}
-                onKeyDown={handleTextareaKeyDown}
-                disabled={isSending}
-                maxLength={1500}
-                placeholder="Ask anything about this transaction..."
-                aria-label="Ask Evidence Intelligence question"
-                className="max-h-32 min-h-11 flex-1 resize-y rounded-xl border border-[#E3E8EF] bg-white px-3.5 py-2.5 text-sm text-[#17243A] placeholder:text-[#98A2B3] focus:border-[#2563EB] focus:outline-none focus:ring-3 focus:ring-[#2563EB]/15"
-              />
-              <Button
-                type="submit"
-                disabled={isSending || !questionInput.trim()}
-                className="sm:h-11"
-              >
-                <Send className="h-4 w-4" aria-hidden="true" />
-                <span>{isSending ? "Analyzing…" : "Ask Copilot"}</span>
-              </Button>
+              ) : null}
+              {canWrite && (conversationId || messages.length > 0) ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={isSending || isClearing}
+                  onClick={() => {
+                    if (!conversationId || isNewThreadPending) {
+                      setMessages([]);
+                      setChatError(null);
+                      setLastFailedQuestion(null);
+                      return;
+                    }
+                    setConfirmClearOpen(true);
+                  }}
+                  aria-label="Clear conversation"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{isClearing ? "Clearing…" : "Clear"}</span>
+                </Button>
+              ) : null}
+              {summary ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-label="Refresh transaction intelligence"
+                  onClick={() => void loadTransactionIntelligence(summary.transaction_id)}
+                >
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+              ) : null}
             </div>
-            <p className="text-[11px] text-[#667085]">
-              Press <kbd className="rounded border border-[#E3E8EF] bg-[#F5F7FA] px-1 font-mono text-[10px]">Enter</kbd> to send, <kbd className="rounded border border-[#E3E8EF] bg-[#F5F7FA] px-1 font-mono text-[10px]">Shift+Enter</kbd> for a new line. AI explains; rules verify; humans decide.
-            </p>
-          </form>
-        ) : (
-          <AlertBanner
-            tone="info"
-            title="Read-only workspace role"
-            description="You can inspect evidence summaries and existing copilot explanations. Owner or Admin access is required to submit new questions."
-          />
-        )}
-      </CardContent>
-    </Card>
+          </div>
+
+          {/* Dynamic contextual suggestion chips when backend provides custom ones */}
+          {extraBackendSuggestions.length > 0 ? (
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              {extraBackendSuggestions.map((chip) => (
+                <button
+                  key={chip.id}
+                  type="button"
+                  disabled={isSending || !canWrite}
+                  onClick={() => void sendQuestion(chip.question)}
+                  className="rounded-full border border-[#DBEAFE] bg-[#EFF6FF] px-3 py-1 text-xs font-semibold text-[#2563EB] transition-colors hover:border-[#2563EB]/45 hover:bg-white disabled:opacity-50 cursor-pointer"
+                >
+                  {chip.label}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </CardHeader>
+
+        <CardContent
+          className={`relative flex flex-1 flex-col justify-between gap-3 pt-4 ${isDrawer ? "min-h-0 overflow-hidden" : ""
+            }`}
+        >
+          {/* Zero-Evidence Honest Guidance Strip */}
+          {summary && summary.documents_total === 0 ? (
+            <AlertBanner
+              tone="info"
+              title="No supporting documents uploaded yet"
+              description="Upload a Purchase Order, Tax Invoice, Delivery Challan, or Goods Receipt Note to unlock automated verification and document-level answers."
+              action={
+                <Link
+                  to={`/transactions/${summary.transaction_id}`}
+                  onClick={onNavigate}
+                  className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#2563EB] px-2.5 text-xs font-semibold text-white hover:bg-[#1D4ED8]"
+                >
+                  <Upload className="h-3 w-3" aria-hidden="true" />
+                  <span>Upload Docs</span>
+                </Link>
+              }
+            />
+          ) : null}
+
+          {/* Scrollable Message Thread or Welcome Experience */}
+          <div
+            ref={scrollContainerRef}
+            onScroll={handleThreadScroll}
+            className={`space-y-4 overflow-y-auto pr-1 ${isDrawer ? "min-h-0 flex-1" : "max-h-[58vh] min-h-[340px]"
+              }`}
+          >
+            {messages.length === 0 ? (
+              <div className="space-y-4">
+                <div className="rounded-2xl border border-[#DBEAFE] bg-[#EFF6FF]/65 p-4 space-y-2">
+                  <div className="inline-flex items-center gap-1.5 rounded-full border border-[#DBEAFE] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#2563EB]">
+                    <Info className="h-3 w-3 text-[#2563EB]" aria-hidden="true" />
+                    <span>Context-Aware Copilot Ready</span>
+                  </div>
+                  <p className="text-sm font-medium leading-relaxed text-[#17243A]">
+                    Ask about {summary?.transaction_code ?? "this transaction"} to review missing documents, cross-document discrepancies, verification status, and recommended next actions.
+                  </p>
+                </div>
+
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  {starterCardsToRender.map(({ id, label, description, question, Icon, accent }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      disabled={isSending || !canWrite}
+                      onClick={() => void sendQuestion(question)}
+                      className="group flex items-start gap-3 rounded-xl border border-[#E3EAF2] bg-white p-3 text-left transition-all duration-150 hover:border-[#2563EB]/45 hover:bg-[#F5F8FC] disabled:opacity-50 cursor-pointer"
+                    >
+                      <span
+                        className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${accent}`}
+                      >
+                        <Icon className="h-4 w-4" aria-hidden="true" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[#17243A] group-hover:text-[#2563EB]">
+                          {label}
+                        </p>
+                        <p className="mt-0.5 text-[11px] leading-snug text-[#667085]">
+                          {description}
+                        </p>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <>
+                {messages.map((msg, idx) => {
+                  const isLatestAssistant =
+                    msg.role === "assistant" &&
+                    idx === messages.length - 1 &&
+                    canWrite;
+                  return (
+                    <CopilotMessageCard
+                      key={msg.id}
+                      msg={msg}
+                      onNavigate={onNavigate}
+                      onRegenerate={
+                        isLatestAssistant
+                          ? () => handleRegenerateForMessage(idx)
+                          : undefined
+                      }
+                      isRegenerating={isSending}
+                    />
+                  );
+                })}
+              </>
+            )}
+
+            {isSending ? (
+              <div
+                role="status"
+                aria-live="polite"
+                className="rounded-2xl border border-[#DBEAFE] bg-[#F5F8FC] p-4 space-y-2.5"
+              >
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#17243A]">
+                  <RefreshCw className="h-3.5 w-3.5 animate-spin text-[#2563EB]" aria-hidden="true" />
+                  <span>
+                    Analyzing transaction documents, verification findings, and readiness checks…
+                  </span>
+                </div>
+                <Skeleton className="h-4 w-3/4 rounded" />
+                <Skeleton className="h-4 w-1/2 rounded" />
+              </div>
+            ) : null}
+
+            <div ref={threadEndRef} />
+          </div>
+
+          {showScrollToLatest ? (
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={scrollToLatestMessage}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#DBEAFE] bg-[#EFF6FF] px-3 py-1 text-xs font-semibold text-[#2563EB] shadow-xs hover:bg-white cursor-pointer"
+              >
+                <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Scroll to latest</span>
+              </button>
+            </div>
+          ) : null}
+
+          {chatError ? (
+            <AlertBanner
+              tone="error"
+              title={
+                chatError.toLowerCase().includes("api key") || chatError.toLowerCase().includes("unavailable")
+                  ? "AI provider temporarily unavailable"
+                  : "Unable to generate Evidence Intelligence response"
+              }
+              description={chatError}
+              action={
+                lastFailedQuestion ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void sendQuestion(lastFailedQuestion)}
+                  >
+                    Retry Question
+                  </Button>
+                ) : undefined
+              }
+            />
+          ) : null}
+
+          {/* Fixed Multi-line Input Box */}
+          {canWrite ? (
+            <form onSubmit={handleSubmit} className="shrink-0 space-y-2 border-t border-[#E3EAF2] pt-3">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                <textarea
+                  rows={2}
+                  value={questionInput}
+                  onChange={(e) => setQuestionInput(e.target.value)}
+                  onKeyDown={handleTextareaKeyDown}
+                  disabled={isSending}
+                  maxLength={1500}
+                  placeholder="Ask about missing documents, discrepancies, verification status, or next steps…"
+                  aria-label="Ask Evidence Intelligence question"
+                  className="max-h-32 min-h-11 flex-1 resize-y rounded-xl border border-[#E3EAF2] bg-white px-3.5 py-2.5 text-sm text-[#17243A] placeholder:text-[#98A2B3] focus:border-[#2563EB] focus:outline-none focus:ring-3 focus:ring-[#2563EB]/15"
+                />
+                <Button
+                  type="submit"
+                  disabled={isSending || !questionInput.trim()}
+                  className="sm:h-11"
+                >
+                  <Send className="h-4 w-4" aria-hidden="true" />
+                  <span>{isSending ? "Analyzing…" : "Ask Copilot"}</span>
+                </Button>
+              </div>
+              <p className="text-[11px] text-[#667085]">
+                Press <kbd className="rounded border border-[#E3EAF2] bg-[#F5F8FC] px-1 font-mono text-[10px]">Enter</kbd> to send, <kbd className="rounded border border-[#E3EAF2] bg-[#F5F8FC] px-1 font-mono text-[10px]">Shift+Enter</kbd> for a new line.
+              </p>
+            </form>
+          ) : (
+            <AlertBanner
+              tone="info"
+              title="Read-only workspace role"
+              description="You can inspect evidence summaries and existing explanations. Owner or Admin access is required to submit new questions."
+            />
+          )}
+        </CardContent>
+      </Card>
+
+      <Modal
+        open={confirmClearOpen}
+        title="Clear this conversation?"
+        description="This permanently removes the current conversation history for this transaction."
+        onClose={() => {
+          if (!isClearing) setConfirmClearOpen(false);
+        }}
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              autoFocus
+              disabled={isClearing}
+              onClick={() => setConfirmClearOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              loading={isClearing}
+              onClick={() => void handleClearConversation()}
+            >
+              Confirm Clear
+            </Button>
+          </>
+        }
+      >
+        <p className="text-xs leading-relaxed text-[#667085]">
+          Transaction documents, extracted fields, and verification findings remain intact and can be queried again in a new thread.
+        </p>
+      </Modal>
+    </>
   );
 
   const renderCategoryStatusBadge = (cat: AgentCategoryEvidenceStatus) => {
@@ -859,17 +988,15 @@ export function EvidenceIntelligencePage({
                 key={tab.key}
                 type="button"
                 onClick={() => setActiveTab(tab.key)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold cursor-pointer transition-colors ${
-                  activeTab === tab.key
-                    ? "bg-[#2563EB] text-white"
-                    : "bg-[#EDF5FC] text-[#475569] hover:bg-[#DBEAFE]/70 hover:text-[#172B4D]"
-                }`}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold cursor-pointer transition-colors ${activeTab === tab.key
+                  ? "bg-[#2563EB] text-white"
+                  : "bg-[#EDF5FC] text-[#475569] hover:bg-[#DBEAFE]/70 hover:text-[#172B4D]"
+                  }`}
               >
                 <span>{tab.label}</span>
                 <span
-                  className={`rounded-full px-1.5 text-[10px] tabular-nums ${
-                    activeTab === tab.key ? "bg-white/20 text-white" : "bg-white text-[#64748B]"
-                  }`}
+                  className={`rounded-full px-1.5 text-[10px] tabular-nums ${activeTab === tab.key ? "bg-white/20 text-white" : "bg-white text-[#64748B]"
+                    }`}
                 >
                   {tab.count}
                 </span>
@@ -1093,35 +1220,35 @@ export function EvidenceIntelligencePage({
             {verificationFeedback ? (
               <AlertBanner tone="success" title={verificationFeedback} />
             ) : null}
-            <div className="flex flex-wrap gap-2">
-              {hasMissingCats ? (
+              <div className="flex flex-wrap gap-2">
+                {hasMissingCats ? (
+                  <Link
+                    to={`/transactions/${s.transaction_id}`}
+                    onClick={onNavigate}
+                    className="inline-flex h-8.5 items-center gap-1.5 rounded-lg bg-[#2563EB] px-3 text-xs font-semibold text-white hover:bg-[#1D4ED8]"
+                  >
+                    <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Upload Missing Document</span>
+                  </Link>
+                ) : null}
                 <Link
                   to={`/transactions/${s.transaction_id}`}
                   onClick={onNavigate}
-                  className="inline-flex h-8.5 items-center gap-1.5 rounded-lg bg-[#142B55] px-3 text-xs font-semibold text-white hover:bg-[#102243]"
+                  className="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-[#E2EAF3] bg-white px-3 text-xs font-semibold text-[#172B4D] hover:bg-[#EDF5FC]"
                 >
-                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Upload Missing Document</span>
+                  <FolderKanban className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Open Transaction</span>
                 </Link>
-              ) : null}
-              <Link
-                to={`/transactions/${s.transaction_id}`}
-                onClick={onNavigate}
-                className="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-[#E3E8EF] bg-white px-3 text-xs font-semibold text-[#142B55] hover:bg-[#F5F7FA]"
-              >
-                <FolderKanban className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Open Transaction</span>
-              </Link>
-              {primaryReviewDoc ? (
-                <Link
-                  to={primaryReviewDoc.review_url}
-                  onClick={onNavigate}
-                  className="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-[#E3E8EF] bg-white px-3 text-xs font-semibold text-[#142B55] hover:bg-[#F5F7FA]"
-                >
-                  <FileCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Review Extraction</span>
-                </Link>
-              ) : null}
+                {primaryReviewDoc ? (
+                  <Link
+                    to={primaryReviewDoc.review_url}
+                    onClick={onNavigate}
+                    className="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-[#E2EAF3] bg-white px-3 text-xs font-semibold text-[#172B4D] hover:bg-[#EDF5FC]"
+                  >
+                    <FileCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Review Extraction</span>
+                  </Link>
+                ) : null}
               {canWrite ? (
                 <Button
                   type="button"
@@ -1316,9 +1443,9 @@ export function EvidenceIntelligencePage({
           />
         ) : !selectedTxnId ? (
           <EmptyState
-            icon={Sparkles}
+            icon={Info}
             title="Choose a claim transaction above"
-            description="Pick any transaction from the selector above to inspect its evidence summary, gaps, and ask the Copilot questions."
+            description="Pick any transaction from the selector above to inspect its evidence summary, gaps, and ask questions."
           />
         ) : loadingWorkspace || !summary ? (
           <Skeleton className="h-64 w-full rounded-2xl" />
@@ -1364,20 +1491,15 @@ export function EvidenceIntelligencePage({
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#DBEAFE] bg-[#EDF5FC] text-[#2563EB]">
               <ProductIcon name="intelligence" className="h-[22px] w-[22px]" />
             </div>
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-2 rounded-full border border-[#DBEAFE] bg-[#EDF5FC] px-3 py-1 text-xs font-semibold text-[#2563EB]">
-                <Sparkles className="h-3.5 w-3.5 text-[#2563EB]" aria-hidden="true" />
-                <span>Transaction Evidence Investigation · Rules Verify · Humans Decide</span>
-              </div>
+            <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="text-2xl font-extrabold tracking-[-0.02em] text-[#172B4D]">
-                  Evidence Intelligence
+                <h1 className="text-xl sm:text-2xl font-extrabold tracking-[-0.02em] text-[#17243A]">
+                  PRAMAAN Evidence Intelligence
                 </h1>
                 {currentTxnOption ? <TransactionStatusBadge status={currentTxnOption.status} /> : null}
               </div>
-              <p className="max-w-2xl text-sm text-[#64748B]">
-                Context-aware Copilot helping you understand transaction evidence, investigate
-                verification findings, and determine next actions.
+              <p className="max-w-2xl text-sm text-[#667085]">
+                Your payment evidence and verification assistant.
               </p>
             </div>
           </div>

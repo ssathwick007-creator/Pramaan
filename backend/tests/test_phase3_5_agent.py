@@ -783,6 +783,10 @@ class Phase35EvidenceAgentTests(unittest.TestCase):
             self.assertEqual(len(msg["document_analyses"]), 4)
             self.assertIn(msg["risk_assessment"]["level"], ("High", "Critical", "Medium"))
             self.assertEqual(msg["verification_conclusion"], "Mismatch Detected")
+            self.assertIsNotNone(msg["final_assessment"])
+            self.assertFalse(msg["final_assessment"]["can_establish_readiness"])
+            self.assertIn("relevant_sections", msg)
+            self.assertIn("executive_summary", msg["relevant_sections"])
             self.assertEqual(len(msg["action_links"]), 1)
             self.assertEqual(msg["action_links"][0]["target_url"], f"/documents/{inv_id}/review")
 
@@ -824,6 +828,7 @@ class Phase35EvidenceAgentTests(unittest.TestCase):
                 c_msg = conv_reply.json()["assistant_message"]
                 self.assertEqual(c_msg["response_mode"], "conversational")
                 self.assertEqual(c_msg["comparison_rows"], [])
+                self.assertIsNone(c_msg["final_assessment"])
 
             # Clear conversation requires CSRF and removes thread cleanly
             no_csrf_del = client.delete(f"/api/v1/transactions/{txn_id}/agent/conversations/{conv_id}")
@@ -835,3 +840,58 @@ class Phase35EvidenceAgentTests(unittest.TestCase):
             self.assertEqual(ok_del.status_code, 200)
             after_convs = client.get(f"/api/v1/transactions/{txn_id}/agent/conversations").json()["conversations"]
             self.assertEqual(after_convs, [])
+
+    def test_zero_docs_final_assessment_empty_question_and_invalid_txn(self) -> None:
+        client, csrf, _, txn_id = self._register_and_txn("z@agent.in", "ZeroDocs Ltd")
+
+        # Empty / whitespace question rejected at schema boundary (422)
+        empty_res = client.post(
+            f"/api/v1/transactions/{txn_id}/agent/chat",
+            headers={"X-CSRF-Token": csrf},
+            json={"question": "   "},
+        )
+        self.assertEqual(empty_res.status_code, 422)
+
+        # Invalid transaction ID returns 404
+        missing_txn = client.get("/api/v1/transactions/nonexistent-txn-id/agent/summary")
+        self.assertEqual(missing_txn.status_code, 404)
+
+        # 5 contextual suggestions even when 0 docs exist
+        sugs = client.get(f"/api/v1/transactions/{txn_id}/agent/suggestions").json()["suggestions"]
+        self.assertEqual(len(sugs), 5)
+
+        # Zero-doc analysis deterministically sets final_assessment = Not established
+        with patch(
+            "app.services.agent_llm_service._http_post_agent",
+            return_value=_gemini_json_resp({
+                "evidence_status": "insufficient_evidence",
+                "response_mode": "analytical",
+                "review_status": "missing",
+                "answer": "Required supporting documents have not been uploaded yet.",
+                "recommended_next_steps": ["Upload the Purchase Order first."],
+            }),
+        ):
+            zero_res = client.post(
+                f"/api/v1/transactions/{txn_id}/agent/chat",
+                headers={"X-CSRF-Token": csrf},
+                json={"question": "Analyze this transaction and tell me why it is not ready for payment."},
+            )
+            self.assertEqual(zero_res.status_code, 200, zero_res.text)
+            msg = zero_res.json()["assistant_message"]
+            self.assertIsNotNone(msg["final_assessment"])
+            self.assertEqual(msg["final_assessment"]["readiness_status"], "Not established")
+            self.assertFalse(msg["final_assessment"]["can_establish_readiness"])
+            self.assertIn("unavailable", msg["final_assessment"]["reason"].lower())
+
+        # Missing Gemini API key returns HTTP 503 safely
+        orig_key = self._settings.gemini_api_key
+        try:
+            self._settings.gemini_api_key = ""
+            no_key_res = client.post(
+                f"/api/v1/transactions/{txn_id}/agent/chat",
+                headers={"X-CSRF-Token": csrf},
+                json={"question": "What documents are missing?"},
+            )
+            self.assertEqual(no_key_res.status_code, 503)
+        finally:
+            self._settings.gemini_api_key = orig_key

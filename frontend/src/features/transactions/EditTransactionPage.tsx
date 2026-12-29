@@ -80,14 +80,14 @@ export function EditTransactionPage() {
           <span>Back to Transaction Details</span>
         </Link>
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#142B55] text-white">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#DBEAFE] bg-[#EDF5FC] text-[#2563EB]">
             <FolderKanban className="h-5 w-5" aria-hidden="true" />
           </div>
           <div>
-            <h1 className="text-xl sm:text-2xl font-extrabold tracking-[-0.02em] text-[#17243A]">
+            <h1 className="text-xl sm:text-2xl font-extrabold tracking-[-0.02em] text-[#172B4D]">
               {txn ? `Edit ${txn.transaction_code}` : "Edit Transaction"}
             </h1>
-            <p className="text-sm text-[#667085]">
+            <p className="text-sm text-[#64748B]">
               Update claim case details, buyer info, or payment terms. All changes are logged.
             </p>
           </div>

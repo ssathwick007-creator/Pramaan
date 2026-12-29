@@ -7,12 +7,12 @@ import {
   Download,
   Edit3,
   ExternalLink,
+  FileCheck2,
   FileSearch,
   FileText,
   History,
   Info,
   RefreshCw,
-  Sparkles,
   X,
   XCircle,
   ZoomIn,
@@ -525,7 +525,7 @@ export function ExtractionReviewPage() {
                     disabled={isExtracting}
                     onClick={() => void handleRunExtraction(false)}
                   >
-                    <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                    <FileCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>{isExtracting ? "Extracting…" : `Extract v${doc.current_version_number}`}</span>
                   </Button>
                 )}
@@ -577,14 +577,14 @@ export function ExtractionReviewPage() {
         <Card className="lg:col-span-6 lg:sticky lg:top-20 h-fit">
           <CardHeader className="flex flex-wrap items-center justify-between gap-2 pb-3">
             <div className="flex items-center gap-2">
-              <FileText className="h-4 w-4 text-[#142B55]" aria-hidden="true" />
+              <FileText className="h-4 w-4 text-[#2563EB]" aria-hidden="true" />
               <CardTitle className="text-sm">Original Document Viewer</CardTitle>
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
               {inspectedMimeType === "application/pdf" && pageCount > 1 ? (
-                <div className="flex items-center gap-1 rounded-lg border border-[#E3E8EF] bg-[#F8FAFC] px-2 py-1 text-xs">
-                  <span className="text-[#667085]">Page</span>
+                <div className="flex items-center gap-1 rounded-lg border border-[#E2EAF3] bg-[#F5F9FE] px-2 py-1 text-xs">
+                  <span className="text-[#64748B]">Page</span>
                   {Array.from({ length: Math.min(pageCount, 8) }, (_, idx) => idx + 1).map((p) => (
                     <button
                       key={p}
@@ -592,8 +592,8 @@ export function ExtractionReviewPage() {
                       onClick={() => setActivePage(p)}
                       className={`h-5 min-w-5 rounded px-1 font-bold tabular-nums cursor-pointer ${
                         activePage === p
-                          ? "bg-[#142B55] text-white"
-                          : "text-[#475569] hover:bg-white"
+                          ? "bg-[#2563EB] text-white"
+                          : "text-[#64748B] hover:bg-white hover:text-[#172B4D]"
                       }`}
                     >
                       {p}
@@ -689,14 +689,14 @@ export function ExtractionReviewPage() {
                       onClick={() => setActiveTab(tab.key)}
                       className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                         active
-                          ? "bg-[#142B55] text-white"
-                          : "bg-[#F5F7FA] text-[#475569] hover:bg-[#E3E8EF]/60"
+                          ? "bg-[#2563EB] text-white"
+                          : "bg-[#F5F9FE] text-[#64748B] hover:bg-[#EDF5FC] hover:text-[#172B4D]"
                       }`}
                     >
                       <span>{tab.label}</span>
                       <span
                         className={`rounded-full px-1.5 text-[10px] tabular-nums ${
-                          active ? "bg-white/20 text-white" : "bg-white text-[#667085]"
+                          active ? "bg-white/20 text-white" : "bg-white text-[#64748B]"
                         }`}
                       >
                         {tab.count}
@@ -748,7 +748,7 @@ export function ExtractionReviewPage() {
                 action={
                   canWrite ? (
                     <Button type="button" onClick={() => void handleRunExtraction(false)}>
-                      <Sparkles className="h-4 w-4" aria-hidden="true" />
+                      <FileCheck2 className="h-4 w-4" aria-hidden="true" />
                       <span>Extract Document Fields</span>
                     </Button>
                   ) : undefined

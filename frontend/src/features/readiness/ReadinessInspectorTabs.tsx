@@ -82,16 +82,16 @@ export function ReadinessInspectorTabs({
               onKeyDown={(e) => handleTabKeyDown(e, idx)}
               className={`relative flex shrink-0 items-center gap-2 px-3.5 py-2.5 text-xs font-bold transition-colors whitespace-nowrap ${
                 isSelected
-                  ? "text-[#142B55] after:absolute after:inset-x-0 after:bottom-0 after:border-b-[3px] after:border-[#168C83] after:content-['']"
-                  : "text-[#667085] hover:text-[#17243A]"
+                  ? "text-[#2563EB] after:absolute after:inset-x-0 after:bottom-0 after:border-b-[3px] after:border-[#2563EB] after:content-['']"
+                  : "text-[#64748B] hover:text-[#172B4D]"
               }`}
             >
               <span>{tab.label}</span>
               <span
                 className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${
                   isSelected
-                    ? "bg-[#142B55]/10 text-[#142B55]"
-                    : "bg-[#F5F7FA] text-[#667085]"
+                    ? "bg-[#EDF5FC] text-[#2563EB]"
+                    : "bg-[#F5F9FE] text-[#64748B]"
                 }`}
               >
                 {tab.count}
@@ -142,7 +142,7 @@ export function ReadinessInspectorTabs({
                 </div>
                 <Link
                   to={action.target_url}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-1.5 text-xs font-bold text-[#142B55] hover:border-[#2563EB] hover:text-[#2563EB]"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#E2EAF3] bg-[#F5F9FE] px-3 py-1.5 text-xs font-bold text-[#172B4D] hover:border-[#2563EB] hover:text-[#2563EB]"
                 >
                   <span>{action.target_label}</span>
                   <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />

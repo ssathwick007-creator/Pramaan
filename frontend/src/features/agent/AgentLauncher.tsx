@@ -64,17 +64,12 @@ export function AgentLauncher({ transactionId }: { transactionId?: string }) {
                   />
                 </span>
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <p className="truncate text-sm font-bold text-[#172B4D]">
-                      Evidence Intelligence Copilot
-                    </p>
-                    <span className="hidden rounded-full border border-[#168C83]/25 bg-[#E8F5F3] px-2 py-0.5 text-[10px] font-semibold text-[#0F6E67] sm:inline-block">
-                      Grounded AI
-                    </span>
-                  </div>
-                  <p className="truncate text-xs text-[#64748B]">
+                  <p className="truncate text-sm font-bold text-[#17243A]">
+                    PRAMAAN Evidence Intelligence
+                  </p>
+                  <p className="truncate text-xs text-[#667085]">
                     {transactionId
-                      ? "Context-aware payment evidence & verification analyst"
+                      ? "Your payment evidence and verification assistant."
                       : "Select a transaction to inspect evidence & investigate gaps"}
                   </p>
                 </div>

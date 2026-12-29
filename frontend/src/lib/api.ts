@@ -313,6 +313,7 @@ function xhrMultipartUpload<T>(
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `${RAW_BASE_URL}${path}`, true);
     xhr.withCredentials = true;
+    xhr.timeout = 90000;
 
     const csrfToken = getCsrfToken(path.startsWith("/api/v1/admin/"));
     if (csrfToken) {
@@ -352,6 +353,10 @@ function xhrMultipartUpload<T>(
 
     xhr.onerror = () => {
       reject(new ApiRequestError("Network error occurred while uploading the document.", 0));
+    };
+
+    xhr.ontimeout = () => {
+      reject(new ApiRequestError("Document upload timed out. Please retry.", 408));
     };
 
     xhr.onabort = () => {
@@ -462,6 +467,7 @@ export function extractDocument(
     {
       method: "POST",
       body: JSON.stringify({ force_reprocess: forceReprocess }),
+      timeoutMs: 90000,
     },
   );
 }
@@ -532,6 +538,7 @@ export function runTransactionVerification(
     `/api/v1/transactions/${encodeURIComponent(transactionId)}/verify`,
     {
       method: "POST",
+      timeoutMs: 30000,
     },
   );
 }
@@ -621,6 +628,7 @@ export function recordReadinessAssessment(
     `/api/v1/transactions/${encodeURIComponent(transactionId)}/readiness/assess`,
     {
       method: "POST",
+      timeoutMs: 30000,
     },
   );
 }

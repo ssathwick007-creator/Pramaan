@@ -398,8 +398,8 @@ export function TransactionVerificationPanel({
                       onClick={() => setFindingFilter(tab.key)}
                       className={`rounded-lg border px-2.5 py-1 text-xs font-semibold cursor-pointer ${
                         findingFilter === tab.key
-                          ? "border-[#142B55] bg-[#142B55] text-white"
-                          : "border-[#E3E8EF] bg-white text-[#475569] hover:bg-[#F5F7FA]"
+                          ? "border-[#2563EB] bg-[#2563EB] text-white"
+                          : "border-[#E2EAF3] bg-white text-[#64748B] hover:bg-[#EDF5FC] hover:text-[#172B4D]"
                       }`}
                     >
                       {tab.label}

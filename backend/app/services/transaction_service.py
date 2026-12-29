@@ -629,7 +629,7 @@ def get_transaction_dashboard_analytics(
             verified_claims += 1
         elif v_stat in {"attention_required", "mismatch_detected"}:
             attention_claims += 1
-        elif v_stat == "incomplete_evidence":
+        elif v_stat in {"incomplete", "incomplete_evidence"}:
             incomplete_claims += 1
             attention_claims += 1
         else:
@@ -638,12 +638,16 @@ def get_transaction_dashboard_analytics(
 
     # Active document processing & review breakdown in batched queries
     doc_rows = db.execute(
-        select(Document.id, Document.current_version_number).where(
+        select(Document.id, Document.transaction_id, Document.current_version_number).where(
             Document.business_id == business_id,
             Document.deleted_at.is_(None),
         )
     ).all()
-    doc_version_map = {str(did): int(ver) for did, ver in doc_rows}
+    doc_version_map = {str(did): int(ver) for did, _tid, ver in doc_rows}
+    doc_count_by_txn: dict[str, int] = {}
+    for _did, tid, _ver in doc_rows:
+        s_tid = str(tid)
+        doc_count_by_txn[s_tid] = doc_count_by_txn.get(s_tid, 0) + 1
     latest_run_by_doc: dict[str, tuple[str, str]] = {}
     if doc_version_map:
         run_rows = db.execute(
@@ -720,5 +724,12 @@ def get_transaction_dashboard_analytics(
             not_extracted=not_extracted,
         ),
         activity_series=activity_series,
-        recent_transactions=[_to_summary(t) for t in all_txns[:5]],
+        recent_transactions=[
+            _to_summary(
+                t,
+                evidence_docs_present=doc_count_by_txn.get(t.id, 0),
+                verification_status=latest_ver_by_txn.get(t.id),
+            )
+            for t in all_txns[:5]
+        ],
     )

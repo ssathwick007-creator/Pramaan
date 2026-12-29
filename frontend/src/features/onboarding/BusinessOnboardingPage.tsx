@@ -11,32 +11,13 @@ import {
   CardHeader,
   InputField,
 } from "@/components/ui";
+import {
+  BUSINESS_TYPES,
+  INDUSTRIES,
+  validateBusinessProfileFields,
+} from "@/features/business/businessMeta";
 import { useAuth } from "@/features/auth/AuthContext";
 import { ApiRequestError } from "@/lib/api";
-
-const BUSINESS_TYPES = [
-  "Proprietorship",
-  "Partnership",
-  "Limited Liability Partnership (LLP)",
-  "Private Limited",
-  "Public Limited",
-  "One Person Company (OPC)",
-];
-
-const INDUSTRIES = [
-  "Manufacturing & Engineering",
-  "Automotive Components",
-  "Textiles & Apparel",
-  "Chemicals & Plastics",
-  "Electronics & Electricals",
-  "Food Processing & Agro",
-  "Logistics & Packaging",
-  "IT & Professional Services",
-  "Wholesale & Trading",
-  "Other",
-];
-
-const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
 
 export function BusinessOnboardingPage() {
   const { user, business, saveBusinessProfile, logout } = useAuth();
@@ -70,14 +51,7 @@ export function BusinessOnboardingPage() {
   }, [business]);
 
   const validate = (): boolean => {
-    const nextErrors: { businessName?: string; gstin?: string } = {};
-    if (businessName.trim().length < 2) {
-      nextErrors.businessName = "Business name must be at least 2 characters.";
-    }
-    const normalizedGstin = gstin.trim().toUpperCase();
-    if (normalizedGstin && !GSTIN_REGEX.test(normalizedGstin)) {
-      nextErrors.gstin = "Enter a valid 15-character GSTIN (e.g. 27AABCU9603R1ZM).";
-    }
+    const nextErrors = validateBusinessProfileFields({ businessName, gstin });
     setFieldError(nextErrors);
     return !nextErrors.businessName && !nextErrors.gstin;
   };
@@ -124,13 +98,13 @@ export function BusinessOnboardingPage() {
   };
 
   return (
-    <div className="min-h-dvh bg-[#F5F7FA] px-4 py-8 sm:px-6 lg:px-8">
+    <div className="min-h-dvh bg-[#F5F9FE] px-4 py-8 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-3xl space-y-6">
         <header className="flex flex-wrap items-center justify-between gap-4">
           <BrandMark theme="dark" />
           <div className="flex items-center gap-3">
             {user ? (
-              <span className="text-xs font-semibold text-[#667085]">{user.email}</span>
+              <span className="text-xs font-semibold text-[#64748B]">{user.email}</span>
             ) : null}
             <Button variant="secondary" size="sm" onClick={() => void logout()}>
               <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
@@ -142,11 +116,11 @@ export function BusinessOnboardingPage() {
         <Card>
           <CardHeader className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex items-start gap-3">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#142B55]/10 text-[#142B55]">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[#DBEAFE] bg-[#EDF5FC] text-[#2563EB]">
                 <Building2 className="h-5 w-5" aria-hidden="true" />
               </div>
               <div>
-                <h1 className="text-xl font-extrabold tracking-[-0.02em] text-[#17243A]">
+                <h1 className="text-xl font-extrabold tracking-[-0.02em] text-[#172B4D]">
                   Complete your MSME business profile
                 </h1>
                 <CardDescription>
@@ -188,15 +162,15 @@ export function BusinessOnboardingPage() {
 
               <div className="grid gap-5 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
-                  <label htmlFor={businessTypeId} className="text-sm font-semibold text-[#17243A]">
-                    Business type <span className="font-normal text-[#667085]">(Optional)</span>
+                  <label htmlFor={businessTypeId} className="text-sm font-semibold text-[#172B4D]">
+                    Business type <span className="font-normal text-[#64748B]">(Optional)</span>
                   </label>
                   <select
                     id={businessTypeId}
                     name="businessType"
                     value={businessType}
                     onChange={(e) => setBusinessType(e.target.value)}
-                    className="min-h-11.5 w-full rounded-xl border border-[#E3E8EF] bg-[#F8FAFC] px-3.5 py-2.5 text-sm sm:text-[15px] text-[#17243A] focus:border-[#2563EB] focus:bg-white"
+                    className="min-h-11.5 w-full rounded-xl border border-[#E2EAF3] bg-[#F5F9FE] px-3.5 py-2.5 text-sm sm:text-[15px] text-[#172B4D] focus:border-[#2563EB] focus:bg-white"
                   >
                     <option value="">Select entity type</option>
                     {BUSINESS_TYPES.map((type) => (
@@ -208,15 +182,15 @@ export function BusinessOnboardingPage() {
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <label htmlFor={industryId} className="text-sm font-semibold text-[#17243A]">
-                    Industry <span className="font-normal text-[#667085]">(Optional)</span>
+                  <label htmlFor={industryId} className="text-sm font-semibold text-[#172B4D]">
+                    Industry <span className="font-normal text-[#64748B]">(Optional)</span>
                   </label>
                   <select
                     id={industryId}
                     name="industry"
                     value={industry}
                     onChange={(e) => setIndustry(e.target.value)}
-                    className="min-h-11.5 w-full rounded-xl border border-[#E3E8EF] bg-[#F8FAFC] px-3.5 py-2.5 text-sm sm:text-[15px] text-[#17243A] focus:border-[#2563EB] focus:bg-white"
+                    className="min-h-11.5 w-full rounded-xl border border-[#E2EAF3] bg-[#F5F9FE] px-3.5 py-2.5 text-sm sm:text-[15px] text-[#172B4D] focus:border-[#2563EB] focus:bg-white"
                   >
                     <option value="">Select industry sector</option>
                     {INDUSTRIES.map((sector) => (
@@ -249,8 +223,8 @@ export function BusinessOnboardingPage() {
               />
 
               <div className="flex flex-col gap-1.5">
-                <label htmlFor={addressId} className="text-sm font-semibold text-[#17243A]">
-                  Registered address <span className="font-normal text-[#667085]">(Optional)</span>
+                <label htmlFor={addressId} className="text-sm font-semibold text-[#172B4D]">
+                  Registered address <span className="font-normal text-[#64748B]">(Optional)</span>
                 </label>
                 <textarea
                   id={addressId}
@@ -260,7 +234,7 @@ export function BusinessOnboardingPage() {
                   placeholder="Plot / Industrial Estate, City, State, PIN"
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
-                  className="w-full rounded-xl border border-[#E3E8EF] bg-[#F8FAFC] px-3.5 py-2.5 text-sm sm:text-[15px] text-[#17243A] placeholder:text-[#94A3B8] focus:border-[#2563EB] focus:bg-white"
+                  className="w-full rounded-xl border border-[#E2EAF3] bg-[#F5F9FE] px-3.5 py-2.5 text-sm sm:text-[15px] text-[#172B4D] placeholder:text-[#94A3B8] focus:border-[#2563EB] focus:bg-white"
                 />
               </div>
 

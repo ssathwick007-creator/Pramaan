@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, Clock, Sparkles, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, FileCheck2, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui";
 
 export interface ExtractionStatusBadgeProps {
@@ -60,7 +60,7 @@ export function ExtractionStatusBadge({
   }
   return (
     <Badge tone="blue">
-      <Sparkles className="h-3 w-3" aria-hidden="true" />
+      <FileCheck2 className="h-3 w-3" aria-hidden="true" />
       <span>Ready for Review{confText}</span>
     </Badge>
   );

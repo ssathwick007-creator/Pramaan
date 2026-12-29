@@ -5,7 +5,7 @@ import type { AgentSourceCitation, ValueOriginType } from "@/types/api";
 const ORIGIN_LABELS: Record<ValueOriginType, { label: string; style: string }> = {
   confirmed_finding: {
     label: "Confirmed Finding",
-    style: "border-[#142B55]/25 bg-[#142B55]/6 text-[#142B55]",
+    style: "border-[#DBEAFE] bg-[#EFF6FF] text-[#2563EB]",
   },
   human_corrected: {
     label: "Human Corrected",
@@ -25,7 +25,13 @@ const ORIGIN_LABELS: Record<ValueOriginType, { label: string; style: string }> =
   },
 };
 
-export function AgentSourceCitations({ citations }: { citations: AgentSourceCitation[] }) {
+export function AgentSourceCitations({
+  citations,
+  onNavigate,
+}: {
+  citations: AgentSourceCitation[];
+  onNavigate?: () => void;
+}) {
   if (citations.length === 0) return null;
 
   return (
@@ -56,6 +62,7 @@ export function AgentSourceCitations({ citations }: { citations: AgentSourceCita
           <Link
             key={`${cit.document_id ?? cit.document_name}-${idx}`}
             to={cit.target_url}
+            onClick={onNavigate}
             className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold transition-colors hover:opacity-85 ${origin.style}`}
           >
             {content}

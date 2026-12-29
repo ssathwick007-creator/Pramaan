@@ -52,10 +52,6 @@ export function VerificationPage() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
 
-  useEffect(() => {
-    document.title = "Cross-Document Verification | PRAMAAN";
-  }, []);
-
   const loadOverview = useCallback(async () => {
     setLoading(true);
     try {
@@ -128,14 +124,14 @@ export function VerificationPage() {
         <div className="space-y-0.5">
           <Link
             to={`/transactions/${row.transaction_id}`}
-            className="font-mono text-xs font-bold text-[#142B55] hover:text-[#2563EB] hover:underline"
+            className="font-mono text-xs font-bold text-[#2563EB] hover:text-[#1D4ED8] hover:underline"
           >
             {row.transaction_code}
           </Link>
-          <p className="truncate text-xs font-semibold text-[#17243A] max-w-[220px]">
+          <p className="truncate text-xs font-semibold text-[#172B4D] max-w-[220px]">
             {row.transaction_title}
           </p>
-          <p className="text-[11px] text-[#667085]">{row.buyer_name}</p>
+          <p className="text-[11px] text-[#64748B]">{row.buyer_name}</p>
         </div>
       ),
     },
@@ -144,7 +140,7 @@ export function VerificationPage() {
       header: "Claimed Amount",
       align: "right",
       render: (row) => (
-        <span className="font-bold text-[#17243A] tabular-nums">
+        <span className="font-bold text-[#172B4D] tabular-nums">
           {formatCurrency(row.claimed_amount, row.currency)}
         </span>
       ),
@@ -154,7 +150,7 @@ export function VerificationPage() {
       header: "Evidence Readiness",
       render: (row) => (
         <div className="text-xs">
-          <span className="font-semibold text-[#17243A] tabular-nums">
+          <span className="font-semibold text-[#172B4D] tabular-nums">
             {row.extracted_document_count} / {row.document_count} extracted
           </span>
         </div>
@@ -213,7 +209,7 @@ export function VerificationPage() {
           ) : null}
           <Link
             to={`/transactions/${row.transaction_id}`}
-            className="inline-flex h-8.5 items-center gap-1 rounded-lg border border-[#E3E8EF] bg-white px-2.5 text-xs font-semibold text-[#17243A] hover:bg-[#F5F7FA]"
+            className="inline-flex h-8.5 items-center gap-1 rounded-lg border border-[#E2EAF3] bg-white px-2.5 text-xs font-semibold text-[#172B4D] hover:bg-[#EDF5FC]"
           >
             <span>Workspace</span>
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -226,20 +222,16 @@ export function VerificationPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="rounded-2xl border border-[#E3E8EF] bg-white p-5 sm:p-6 pramaan-evidence-grid shadow-[0_1px_3px_rgba(20,43,85,0.04)]">
+      <div className="rounded-2xl border border-[#E2EAF3] bg-white p-5 sm:p-6 shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
         <div className="flex items-start gap-3.5">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#168C83]/20 bg-[#168C83]/10 text-[#168C83]">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#0F9F9A]/25 bg-[#E6F7F6] text-[#0F9F9A]">
             <ProductIcon name="verification" className="h-[22px] w-[22px]" />
           </div>
-          <div className="space-y-1.5">
-            <div className="inline-flex items-center gap-2 rounded-full border border-[#142B55]/20 bg-[#142B55]/6 px-3 py-1 text-xs font-semibold text-[#142B55]">
-              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Automated Verification Engine</span>
-            </div>
-            <h1 className="text-2xl font-extrabold tracking-[-0.02em] text-[#17243A]">
+          <div className="space-y-1">
+            <h2 className="text-lg sm:text-xl font-extrabold tracking-[-0.02em] text-[#172B4D]">
               Cross-Document Verification
-            </h1>
-            <p className="max-w-3xl text-sm text-[#667085]">
+            </h2>
+            <p className="max-w-3xl text-xs sm:text-sm text-[#64748B]">
               Compare Purchase Orders, Tax Invoices, cumulative Delivery Challans, and Goods Receipt
               Notes with decimal arithmetic and exact document citations.
             </p>
@@ -301,7 +293,7 @@ export function VerificationPage() {
             <span className="text-xs font-bold uppercase tracking-wider text-[#667085]">
               Pending Verification
             </span>
-            <div className="text-2xl font-extrabold text-[#17243A] tabular-nums">
+            <div className="text-2xl font-extrabold text-[#172B4D] tabular-nums">
               {loading ? "—" : (overview?.unverified_count ?? 0)}
             </div>
           </CardContent>
@@ -317,6 +309,7 @@ export function VerificationPage() {
                 { key: "all", label: "All Cases" },
                 { key: "mismatch_detected", label: "Mismatches" },
                 { key: "attention_required", label: "Attention Required" },
+                { key: "incomplete", label: "Incomplete" },
                 { key: "verified", label: "Verified" },
                 { key: "unverified", label: "Not Verified" },
               ] as const
@@ -327,8 +320,8 @@ export function VerificationPage() {
                 onClick={() => setStatusFilter(tab.key)}
                 className={`rounded-lg border px-3 py-1.5 text-xs font-semibold cursor-pointer ${
                   statusFilter === tab.key
-                    ? "border-[#142B55] bg-[#142B55] text-white"
-                    : "border-[#E3E8EF] bg-white text-[#475569] hover:bg-[#F5F7FA]"
+                    ? "border-[#2563EB] bg-[#2563EB] text-white"
+                    : "border-[#E2EAF3] bg-white text-[#64748B] hover:bg-[#EDF5FC] hover:text-[#172B4D]"
                 }`}
               >
                 {tab.label}
@@ -347,7 +340,7 @@ export function VerificationPage() {
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search code, title, buyer…"
               aria-label="Search verification queue"
-              className="h-9.5 w-full rounded-lg border border-[#E3E8EF] bg-white pr-3 pl-9 text-xs text-[#17243A] placeholder:text-[#98A2B3] focus:border-[#2563EB] focus:outline-none focus:ring-3 focus:ring-[#2563EB]/15"
+              className="h-9.5 w-full rounded-lg border border-[#E2EAF3] bg-white pr-3 pl-9 text-xs text-[#172B4D] placeholder:text-[#98A2B3] focus:border-[#2563EB] focus:outline-none focus:ring-3 focus:ring-[#2563EB]/15"
             />
           </div>
         </CardHeader>

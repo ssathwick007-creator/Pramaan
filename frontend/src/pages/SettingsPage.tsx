@@ -11,32 +11,13 @@ import {
   CardTitle,
   InputField,
 } from "@/components/ui";
+import {
+  BUSINESS_TYPES,
+  INDUSTRIES,
+  validateBusinessProfileFields,
+} from "@/features/business/businessMeta";
 import { useAuth } from "@/features/auth/AuthContext";
 import { ApiRequestError } from "@/lib/api";
-
-const BUSINESS_TYPES = [
-  "Proprietorship",
-  "Partnership",
-  "Limited Liability Partnership (LLP)",
-  "Private Limited",
-  "Public Limited",
-  "One Person Company (OPC)",
-];
-
-const INDUSTRIES = [
-  "Manufacturing & Engineering",
-  "Automotive Components",
-  "Textiles & Apparel",
-  "Chemicals & Plastics",
-  "Electronics & Electricals",
-  "Food Processing & Agro",
-  "Logistics & Packaging",
-  "IT & Professional Services",
-  "Wholesale & Trading",
-  "Other",
-];
-
-const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
 
 export function SettingsPage() {
   const { user, business, membershipRole, saveBusinessProfile } = useAuth();
@@ -56,9 +37,11 @@ export function SettingsPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    document.title = "Workspace Settings | PRAMAAN";
-  }, []);
+  const validate = (): boolean => {
+    const next = validateBusinessProfileFields({ businessName, gstin });
+    setFieldErrors(next);
+    return !next.businessName && !next.gstin;
+  };
 
   useEffect(() => {
     if (business) {
@@ -68,22 +51,8 @@ export function SettingsPage() {
       setGstin(business.gstin ?? "");
       setAddress(business.address ?? "");
     }
-    // Sync only when switching business entity, preserving active unsaved edits
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [business?.id]);
-
-  const validate = (): boolean => {
-    const next: { businessName?: string; gstin?: string } = {};
-    if (businessName.trim().length < 2) {
-      next.businessName = "Business name must be at least 2 characters.";
-    }
-    const cleanGstin = gstin.trim().toUpperCase();
-    if (cleanGstin && !GSTIN_REGEX.test(cleanGstin)) {
-      next.gstin = "Enter a valid 15-character GSTIN (e.g. 27AABCU9603R1ZM).";
-    }
-    setFieldErrors(next);
-    return !next.businessName && !next.gstin;
-  };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -113,23 +82,20 @@ export function SettingsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl border border-[#E3E8EF] bg-white p-5 sm:p-6 pramaan-evidence-grid shadow-[0_1px_3px_rgba(20,43,85,0.04)]">
+      <div className="rounded-2xl border border-[#E2EAF3] bg-white p-5 sm:p-6 shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <Badge tone="navy">Workspace Configuration</Badge>
-              {membershipRole ? (
-                <Badge tone="teal">Role: {membershipRole.toUpperCase()}</Badge>
-              ) : null}
-            </div>
-            <h1 className="text-xl sm:text-2xl font-extrabold tracking-[-0.02em] text-[#17243A]">
+            <h2 className="text-lg sm:text-xl font-extrabold tracking-[-0.02em] text-[#172B4D]">
               Business &amp; Security Settings
-            </h1>
-            <p className="text-xs sm:text-sm text-[#667085]">
+            </h2>
+            <p className="text-xs sm:text-sm text-[#64748B]">
               Manage registered supplier details used in GSTIN identity verification and review active
               session safeguards.
             </p>
           </div>
+          {membershipRole ? (
+            <Badge tone="teal">Role: {membershipRole.toUpperCase()}</Badge>
+          ) : null}
         </div>
       </div>
 
@@ -150,7 +116,7 @@ export function SettingsPage() {
         <Card className="lg:col-span-7">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
-              <Building2 className="h-4 w-4 text-[#142B55]" aria-hidden="true" />
+              <Building2 className="h-4 w-4 text-[#2563EB]" aria-hidden="true" />
               <span>Supplier Business Profile</span>
             </CardTitle>
             <CardDescription>
@@ -182,7 +148,7 @@ export function SettingsPage() {
                     value={businessType}
                     onChange={(e) => setBusinessType(e.target.value)}
                     disabled={!canWrite || saving}
-                    className="h-10.5 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm font-medium text-[#17243A] disabled:bg-[#F5F7FA]"
+                    className="h-10.5 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm font-medium text-[#172B4D] disabled:bg-[#F5F9FE]"
                   >
                     <option value="">Select entity type</option>
                     {BUSINESS_TYPES.map((t) => (
@@ -205,7 +171,7 @@ export function SettingsPage() {
                     value={industry}
                     onChange={(e) => setIndustry(e.target.value)}
                     disabled={!canWrite || saving}
-                    className="h-10.5 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm font-medium text-[#17243A] disabled:bg-[#F5F7FA]"
+                    className="h-10.5 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm font-medium text-[#172B4D] disabled:bg-[#F5F9FE]"
                   >
                     <option value="">Select industry</option>
                     {INDUSTRIES.map((ind) => (
@@ -241,7 +207,7 @@ export function SettingsPage() {
                   onChange={(e) => setAddress(e.target.value)}
                   disabled={!canWrite || saving}
                   placeholder="Plot / Industrial Estate, City, State, PIN"
-                  className="w-full rounded-xl border border-[#CBD5E1] bg-white p-3 text-sm text-[#17243A] disabled:bg-[#F5F7FA]"
+                  className="w-full rounded-xl border border-[#CBD5E1] bg-white p-3 text-sm text-[#172B4D] disabled:bg-[#F5F9FE]"
                 />
               </div>
 
@@ -261,21 +227,21 @@ export function SettingsPage() {
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
-                <UserCheck className="h-4 w-4 text-[#142B55]" aria-hidden="true" />
+                <UserCheck className="h-4 w-4 text-[#2563EB]" aria-hidden="true" />
                 <span>Authenticated Account</span>
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3 text-xs">
-              <div className="flex items-center justify-between border-b border-[#E3E8EF] pb-2.5">
-                <span className="font-semibold text-[#667085]">Account Name</span>
-                <span className="font-bold text-[#17243A]">{user?.full_name ?? "—"}</span>
+              <div className="flex items-center justify-between border-b border-[#E2EAF3] pb-2.5">
+                <span className="font-semibold text-[#64748B]">Account Name</span>
+                <span className="font-bold text-[#172B4D]">{user?.full_name ?? "—"}</span>
               </div>
-              <div className="flex items-center justify-between border-b border-[#E3E8EF] pb-2.5">
-                <span className="font-semibold text-[#667085]">Email</span>
-                <span className="font-mono font-semibold text-[#17243A]">{user?.email ?? "—"}</span>
+              <div className="flex items-center justify-between border-b border-[#E2EAF3] pb-2.5">
+                <span className="font-semibold text-[#64748B]">Email</span>
+                <span className="font-mono font-semibold text-[#172B4D]">{user?.email ?? "—"}</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="font-semibold text-[#667085]">Workspace Role</span>
+                <span className="font-semibold text-[#64748B]">Workspace Role</span>
                 <Badge tone="teal">{(membershipRole ?? "member").toUpperCase()}</Badge>
               </div>
             </CardContent>
@@ -284,21 +250,21 @@ export function SettingsPage() {
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
-                <ShieldCheck className="h-4 w-4 text-[#168C83]" aria-hidden="true" />
+                <ShieldCheck className="h-4 w-4 text-[#0F9F9A]" aria-hidden="true" />
                 <span>Platform Security &amp; Governance</span>
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2.5 text-xs text-[#475569]">
               <div className="flex items-start gap-2">
-                <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#142B55]" aria-hidden="true" />
+                <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#2563EB]" aria-hidden="true" />
                 <span>
                   Workspace access is protected by{" "}
-                  <strong className="text-[#17243A]">encrypted session cookies</strong>, strict
+                  <strong className="text-[#172B4D]">encrypted session cookies</strong>, strict
                   password protection, and cross-site request validation on every change.
                 </span>
               </div>
               <div className="flex items-start gap-2">
-                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#168C83]" aria-hidden="true" />
+                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0F9F9A]" aria-hidden="true" />
                 <span>
                   Automated cross-document rules separate confirmed discrepancies from uncertain
                   extractions and never modify verified records without human review.

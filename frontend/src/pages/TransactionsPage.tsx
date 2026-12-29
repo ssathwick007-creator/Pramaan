@@ -126,11 +126,11 @@ export function TransactionsPage() {
         <div className="min-w-40">
           <Link
             to={`/transactions/${row.id}`}
-            className="font-mono text-xs font-bold text-[#142B55] hover:text-[#2563EB] hover:underline"
+            className="font-mono text-xs font-bold text-[#2563EB] hover:text-[#1D4ED8] hover:underline"
           >
             {row.transaction_code}
           </Link>
-          <p className="mt-0.5 truncate max-w-56 text-xs font-semibold text-[#17243A]">
+          <p className="mt-0.5 truncate max-w-56 text-xs font-semibold text-[#172B4D]">
             {row.title}
           </p>
         </div>
@@ -140,7 +140,7 @@ export function TransactionsPage() {
       key: "buyer_name",
       header: "Buyer",
       render: (row) => (
-        <span className="block max-w-44 truncate text-xs font-medium text-[#17243A]">
+        <span className="block max-w-44 truncate text-xs font-medium text-[#172B4D]">
           {row.buyer_name}
         </span>
       ),
@@ -149,7 +149,7 @@ export function TransactionsPage() {
       key: "po_number",
       header: "PO Number",
       render: (row) => (
-        <span className="font-mono text-xs font-medium text-[#17243A] whitespace-nowrap">
+        <span className="font-mono text-xs font-medium text-[#172B4D] whitespace-nowrap">
           {row.po_number}
         </span>
       ),
@@ -158,7 +158,7 @@ export function TransactionsPage() {
       key: "invoice_number",
       header: "Invoice Number",
       render: (row) => (
-        <span className="font-mono text-xs font-medium text-[#17243A] whitespace-nowrap">
+        <span className="font-mono text-xs font-medium text-[#172B4D] whitespace-nowrap">
           {row.invoice_number}
         </span>
       ),
@@ -168,7 +168,7 @@ export function TransactionsPage() {
       header: "Claimed Amount",
       align: "right",
       render: (row) => (
-        <span className="font-bold text-[#17243A] tabular-nums whitespace-nowrap">
+        <span className="font-bold text-[#172B4D] tabular-nums whitespace-nowrap">
           {formatCurrency(row.claimed_amount, row.currency)}
         </span>
       ),
@@ -177,7 +177,7 @@ export function TransactionsPage() {
       key: "payment_due_date",
       header: "Payment Due Date",
       render: (row) => (
-        <span className="text-xs text-[#667085] tabular-nums whitespace-nowrap">
+        <span className="text-xs text-[#64748B] tabular-nums whitespace-nowrap">
           {formatDate(row.payment_due_date)}
         </span>
       ),
@@ -227,7 +227,7 @@ export function TransactionsPage() {
       key: "updated_at",
       header: "Last Updated",
       render: (row) => (
-        <span className="text-xs text-[#667085] tabular-nums whitespace-nowrap">
+        <span className="text-xs text-[#64748B] tabular-nums whitespace-nowrap">
           {formatDateTime(row.updated_at)}
         </span>
       ),
@@ -241,7 +241,7 @@ export function TransactionsPage() {
           <Link
             to={`/transactions/${row.id}`}
             aria-label={`View ${row.transaction_code}`}
-            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E3E8EF] bg-white px-2.5 text-xs font-semibold text-[#17243A] hover:bg-[#F5F7FA]"
+            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E2EAF3] bg-white px-2.5 text-xs font-semibold text-[#172B4D] hover:bg-[#EDF5FC]"
           >
             <Eye className="h-3.5 w-3.5" aria-hidden="true" />
             <span>View</span>
@@ -251,7 +251,7 @@ export function TransactionsPage() {
               <Link
                 to={`/transactions/${row.id}/edit`}
                 aria-label={`Edit ${row.transaction_code}`}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E3E8EF] bg-white text-[#142B55] hover:bg-[#F5F7FA]"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2EAF3] bg-white text-[#2563EB] hover:bg-[#EDF5FC]"
               >
                 <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
@@ -278,18 +278,17 @@ export function TransactionsPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-[#E3E8EF] bg-white p-5 sm:p-6 pramaan-evidence-grid shadow-[0_1px_3px_rgba(20,43,85,0.04)]">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E2EAF3] bg-white p-5 sm:p-6 shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
         <div className="flex items-start gap-3.5">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#2563EB]/20 bg-[#2563EB]/10 text-[#2563EB]">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#DBEAFE] bg-[#EDF5FC] text-[#2563EB]">
             <ProductIcon name="transactions" className="h-[22px] w-[22px]" />
           </div>
           <div>
-            <h1 className="text-xl sm:text-2xl font-extrabold tracking-[-0.02em] text-[#17243A]">
-              Transactions
-            </h1>
-            <p className="mt-1 text-sm text-[#667085] max-w-2xl">
-              Manage supplier payment claim cases, Purchase Orders, Tax Invoices, and settlement
-              timelines for your business workspace.
+            <h2 className="text-lg sm:text-xl font-extrabold tracking-[-0.02em] text-[#172B4D]">
+              Payment Claim Cases
+            </h2>
+            <p className="mt-0.5 text-xs sm:text-sm text-[#64748B] max-w-2xl">
+              Manage Purchase Orders, Tax Invoices, and settlement timelines across your workspace.
             </p>
           </div>
         </div>
@@ -325,14 +324,14 @@ export function TransactionsPage() {
               }}
               className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer ${
                 active
-                  ? "border-[#142B55] bg-[#142B55] text-white"
-                  : "border-[#E3E8EF] bg-white text-[#17243A] hover:bg-[#F5F7FA]"
+                  ? "border-[#2563EB] bg-[#2563EB] text-white shadow-2xs"
+                  : "border-[#E2EAF3] bg-white text-[#172B4D] hover:bg-[#EDF5FC]"
               }`}
             >
               <span>{tab.label}</span>
               <span
                 className={`rounded-md px-1.5 py-0.5 text-[11px] tabular-nums ${
-                  active ? "bg-white/20 text-white" : "bg-[#F5F7FA] text-[#667085]"
+                  active ? "bg-white/20 text-white" : "bg-[#F5F9FE] text-[#64748B]"
                 }`}
               >
                 {tab.count}

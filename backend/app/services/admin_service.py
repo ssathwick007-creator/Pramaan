@@ -390,13 +390,15 @@ def _compute_distributions(
         "verified": 0,
         "attention_required": 0,
         "mismatch_detected": 0,
-        "incomplete_evidence": 0,
+        "incomplete": 0,
         "unverified": 0,
     }
     completed_verifications = 0
     pending_verifications = 0
     for txn_id, txn_status in txn_rows:
         v_stat = latest_ver_by_txn.get(txn_id, "unverified")
+        if v_stat == "incomplete_evidence":
+            v_stat = "incomplete"
         ver_counts[v_stat] = ver_counts.get(v_stat, 0) + 1
         if v_stat == "verified":
             completed_verifications += 1
@@ -407,7 +409,7 @@ def _compute_distributions(
         AdminDistributionSegment(key="verified", label="Verified", value=ver_counts["verified"]),
         AdminDistributionSegment(key="attention_required", label="Attention Required", value=ver_counts["attention_required"]),
         AdminDistributionSegment(key="mismatch_detected", label="Mismatch Detected", value=ver_counts["mismatch_detected"]),
-        AdminDistributionSegment(key="incomplete_evidence", label="Incomplete", value=ver_counts["incomplete_evidence"]),
+        AdminDistributionSegment(key="incomplete", label="Incomplete", value=ver_counts["incomplete"]),
         AdminDistributionSegment(key="unverified", label="Unverified", value=ver_counts["unverified"]),
     ]
 

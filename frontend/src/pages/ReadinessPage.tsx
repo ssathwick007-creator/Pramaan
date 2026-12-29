@@ -76,10 +76,6 @@ export function ReadinessPage() {
   const selectTxnFieldId = useId();
 
   useEffect(() => {
-    document.title = "Evidence Readiness | PRAMAAN";
-  }, []);
-
-  useEffect(() => {
     const paramId = routeTxnId ?? searchParams.get("transactionId");
     if (paramId) {
       setSelectedTxnId(paramId);
@@ -201,16 +197,16 @@ export function ReadinessPage() {
           <button
             type="button"
             onClick={() => handleSelectTransaction(row.transaction_id)}
-            className={`font-mono text-xs font-bold hover:underline ${
-              row.transaction_id === selectedTxnId ? "text-[#2563EB]" : "text-[#142B55]"
+            className={`font-mono text-xs font-bold hover:underline cursor-pointer ${
+              row.transaction_id === selectedTxnId ? "text-[#2563EB]" : "text-[#172B4D]"
             }`}
           >
             {row.transaction_code}
           </button>
-          <p className="max-w-[220px] truncate text-xs font-semibold text-[#17243A]">
+          <p className="max-w-[220px] truncate text-xs font-semibold text-[#172B4D]">
             {row.transaction_title}
           </p>
-          <p className="text-[11px] text-[#667085]">{row.buyer_name}</p>
+          <p className="text-[11px] text-[#64748B]">{row.buyer_name}</p>
         </div>
       ),
     },
@@ -219,7 +215,7 @@ export function ReadinessPage() {
       header: "Claimed",
       align: "right",
       render: (row) => (
-        <span className="font-bold text-[#17243A] tabular-nums">
+        <span className="font-bold text-[#172B4D] tabular-nums">
           {formatCurrency(row.claimed_amount, row.currency)}
         </span>
       ),
@@ -270,17 +266,13 @@ export function ReadinessPage() {
   return (
     <div className="space-y-6">
       {/* Header Banner */}
-      <div className="rounded-2xl border border-[#E3E8EF] bg-white p-5 sm:p-6 pramaan-evidence-grid shadow-[0_1px_3px_rgba(20,43,85,0.04)]">
+      <div className="rounded-2xl border border-[#E2EAF3] bg-white p-5 sm:p-6 shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge tone="teal">Rule-Based Readiness</Badge>
-              <Badge tone="navy">Human Review Required</Badge>
-            </div>
-            <h1 className="text-xl sm:text-2xl font-extrabold tracking-[-0.02em] text-[#17243A]">
+          <div className="space-y-1">
+            <h2 className="text-lg sm:text-xl font-extrabold tracking-[-0.02em] text-[#172B4D]">
               Evidence Readiness Workspace
-            </h1>
-            <p className="max-w-3xl text-xs sm:text-sm text-[#667085]">
+            </h2>
+            <p className="max-w-3xl text-xs sm:text-sm text-[#64748B]">
               Structured readiness classification across Purchase Orders, Tax Invoices, Delivery Challans,
               Goods Receipt Notes, extraction confidence, and verification freshness.
             </p>
@@ -326,13 +318,13 @@ export function ReadinessPage() {
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
           <Card>
             <CardContent className="space-y-1">
-              <p className="text-xs font-bold uppercase tracking-wider text-[#667085]">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
                 Active Cases
               </p>
-              <p className="text-2xl font-extrabold text-[#142B55] tabular-nums">
+              <p className="text-2xl font-extrabold text-[#172B4D] tabular-nums">
                 {overview.total_transactions}
               </p>
-              <p className="text-xs text-[#667085]">Evaluated live</p>
+              <p className="text-xs text-[#64748B]">Evaluated live</p>
             </CardContent>
           </Card>
 

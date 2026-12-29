@@ -13,7 +13,6 @@ import {
   Server,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
   Users,
 } from "lucide-react";
 import { GlobalHeaderControls } from "@/components/layout/GlobalHeaderControls";
@@ -1052,18 +1051,18 @@ export function AdminDashboardPage() {
                   </div>
                 </CardHeader>
                 <CardContent className="space-y-3 pt-4 text-xs">
-                  <div className="flex items-center justify-between rounded-xl border border-[#E3E8EF] bg-[#F8FAFC] p-3">
-                    <span className="flex items-center gap-2 font-semibold text-[#17243A]">
-                      <Sparkles className="h-4 w-4 text-[#168C83]" aria-hidden="true" />
+                  <div className="flex items-center justify-between rounded-xl border border-[#E2EAF3] bg-[#F5F9FE] p-3">
+                    <span className="flex items-center gap-2 font-semibold text-[#172B4D]">
+                      <Server className="h-4 w-4 text-[#0F9F9A]" aria-hidden="true" />
                       {overview.ai_health.provider}
                     </span>
-                    <span className="font-semibold text-[#17243A]">
+                    <span className="font-semibold text-[#172B4D]">
                       {overview.ai_health.model}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between rounded-xl border border-[#E3E8EF] bg-[#F8FAFC] p-3">
-                    <span className="text-[#667085]">Completed Extractions</span>
-                    <span className="font-bold text-[#17243A] tabular-nums">
+                  <div className="flex items-center justify-between rounded-xl border border-[#E2EAF3] bg-[#F5F9FE] p-3">
+                    <span className="text-[#64748B]">Completed Extractions</span>
+                    <span className="font-bold text-[#172B4D] tabular-nums">
                       {overview.ai_health.completed_extractions} / {overview.ai_health.total_extraction_runs}
                     </span>
                   </div>

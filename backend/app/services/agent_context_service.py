@@ -939,15 +939,27 @@ def build_transaction_agent_context(
                 ),
                 AgentSuggestionItem(
                     id="claim_status",
-                    label="What is the current status of my payment claim?",
-                    question="What is the current status of my payment claim and what is needed before verification?",
+                    label="Explain the payment verification status",
+                    question="Analyze this transaction and explain the current payment verification status and why it is not ready yet.",
                     category="overview",
                 ),
                 AgentSuggestionItem(
-                    id="improvement_checklist",
-                    label="Generate an evidence improvement checklist",
-                    question="Generate an evidence improvement checklist for starting this claim dossier.",
+                    id="missing_evidence",
+                    label="Which documents are missing?",
+                    question="Which documents are missing for this transaction and what should I upload first?",
+                    category="missing",
+                ),
+                AgentSuggestionItem(
+                    id="required_actions",
+                    label="What actions are required before payment follow-up?",
+                    question="What actions are required before payment verification can be completed for this transaction?",
                     category="correction",
+                ),
+                AgentSuggestionItem(
+                    id="improvement_checklist",
+                    label="Summarize the evidence available",
+                    question="Summarize the evidence currently available for this transaction and list the steps to complete it.",
+                    category="overview",
                 ),
             ]
         )

@@ -18,6 +18,7 @@ from app.schemas.agent import (
     AgentConversationPublic,
     AgentConversationsResponse,
     AgentDocumentAnalysisItem,
+    AgentFinalAssessment,
     AgentInlineFindingCard,
     AgentMessagePublic,
     AgentRiskAssessment,
@@ -209,6 +210,7 @@ def _build_analytical_dossier(
         "verified": "Verified",
         "attention_required": "Attention Required",
         "mismatch_detected": "Mismatch Detected",
+        "incomplete": "Incomplete Evidence",
         "incomplete_evidence": "Incomplete Evidence",
     }
     conclusion: AgentVerificationConclusion = ver_map.get(
@@ -298,6 +300,129 @@ def _build_analytical_dossier(
         )
 
     return tx_snapshot, doc_analyses, risk, conclusion
+
+
+_ALLOWED_SECTIONS = (
+    "executive_summary",
+    "transaction_overview",
+    "key_findings",
+    "evidence_assessment",
+    "discrepancies",
+    "risk_assessment",
+    "recommended_actions",
+    "supporting_evidence",
+    "final_assessment",
+    "limitations",
+)
+
+
+def _build_final_assessment(
+    auth_ctx: AuthoritativeTransactionContext,
+    conclusion: AgentVerificationConclusion,
+) -> AgentFinalAssessment:
+    """Deterministically build the non-promissory payment readiness assessment."""
+    summary = auth_ctx.summary
+    if summary.documents_total == 0:
+        return AgentFinalAssessment(
+            readiness_status="Not established",
+            reason="Required supporting evidence is unavailable. Upload the Purchase Order, Tax Invoice, Delivery Challan, and Goods Receipt Note to begin verification.",
+            can_establish_readiness=False,
+        )
+    missing_core = [m.likely_document for m in summary.missing_evidence_items if m.issue_key.startswith("MISSING_DOC_")]
+    if missing_core:
+        return AgentFinalAssessment(
+            readiness_status="Not established",
+            reason=f"Missing mandatory supporting document(s): {', '.join(missing_core)}.",
+            can_establish_readiness=False,
+        )
+    if not summary.has_verification_run:
+        return AgentFinalAssessment(
+            readiness_status="Not established",
+            reason="Uploaded documents have not been cross-verified yet. Run Cross-Document Verification to evaluate consistency.",
+            can_establish_readiness=False,
+        )
+    if auth_ctx.verification_is_stale:
+        return AgentFinalAssessment(
+            readiness_status="Not established (Verification Stale)",
+            reason="Documents or extracted fields changed after the latest verification run. Re-run Cross-Document Verification before relying on prior results.",
+            can_establish_readiness=False,
+        )
+    if summary.open_findings_count > 0 or conclusion in {"Mismatch Detected", "Attention Required", "Incomplete Evidence"}:
+        return AgentFinalAssessment(
+            readiness_status="Action required before payment follow-up",
+            reason=f"{summary.open_findings_count} open verification finding(s) require resolution or supporting amendment proof.",
+            can_establish_readiness=False,
+        )
+    if summary.uncertain_fields:
+        return AgentFinalAssessment(
+            readiness_status="Human review required",
+            reason=f"{len(summary.uncertain_fields)} extracted field(s) have low confidence and require human confirmation.",
+            can_establish_readiness=False,
+        )
+    return AgentFinalAssessment(
+        readiness_status="Ready for review",
+        reason="All mandatory evidence documents are present and consistent under deterministic checks. Final settlement decisions remain subject to human and buyer review.",
+        can_establish_readiness=True,
+    )
+
+
+def _resolve_relevant_sections(
+    question: str,
+    ai_payload: AIAgentStructuredPayload,
+    auth_ctx: AuthoritativeTransactionContext,
+) -> list[str]:
+    """Select only response sections pertinent to the user's prompt and transaction evidence."""
+    valid_ai_sections = [
+        str(s).strip()
+        for s in ai_payload.relevant_sections
+        if str(s).strip() in _ALLOWED_SECTIONS
+    ]
+    if valid_ai_sections:
+        return valid_ai_sections
+
+    q_lower = question.lower()
+    if ai_payload.response_mode == "conversational":
+        sections = ["executive_summary"]
+        if ai_payload.verified_facts or ai_payload.cited_references or ai_payload.cited_document_ids:
+            sections.append("supporting_evidence")
+        if ai_payload.recommended_next_steps or ai_payload.action_targets:
+            sections.append("recommended_actions")
+        if ai_payload.caveat or auth_ctx.verification_is_stale:
+            sections.append("limitations")
+        return sections
+
+    if any(kw in q_lower for kw in ("missing", "upload", "absent", "which document")):
+        return [
+            "executive_summary",
+            "transaction_overview",
+            "evidence_assessment",
+            "recommended_actions",
+            "final_assessment",
+            "limitations",
+        ]
+
+    if any(kw in q_lower for kw in ("discrepanc", "mismatch", "compare", "comparison", "differ", "finding")):
+        return [
+            "executive_summary",
+            "key_findings",
+            "discrepancies",
+            "evidence_assessment",
+            "risk_assessment",
+            "supporting_evidence",
+            "recommended_actions",
+            "limitations",
+        ]
+
+    if any(kw in q_lower for kw in ("next", "fix first", "checklist", "action")):
+        return [
+            "executive_summary",
+            "key_findings",
+            "recommended_actions",
+            "supporting_evidence",
+            "final_assessment",
+        ]
+
+    return list(_ALLOWED_SECTIONS)
 
 
 def _build_grounded_action_links(
@@ -400,6 +525,17 @@ def _message_to_public(msg: AgentMessage) -> AgentMessagePublic:
         if isinstance(raw_risk, dict)
         else None
     )
+    raw_final = payload.get("final_assessment")
+    final_assessment = (
+        AgentFinalAssessment.model_validate(raw_final)
+        if isinstance(raw_final, dict)
+        else None
+    )
+    relevant_sections = [
+        str(s)
+        for s in (payload.get("relevant_sections") or [])
+        if str(s) in _ALLOWED_SECTIONS
+    ]
     return AgentMessagePublic(
         id=msg.id,
         conversation_id=msg.conversation_id,
@@ -422,6 +558,8 @@ def _message_to_public(msg: AgentMessage) -> AgentMessagePublic:
         comparison_rows=comparison_rows,
         finding_cards=finding_cards,
         action_links=action_links,
+        final_assessment=final_assessment,
+        relevant_sections=relevant_sections,
         caveat=payload.get("caveat"),
         citations=citations,
         ai_provider=msg.ai_provider,
@@ -567,6 +705,7 @@ def run_agent_chat(
         tx_snapshot, doc_analyses, risk_assessment, verification_conclusion = (
             _build_analytical_dossier(auth_ctx)
         )
+        final_assessment = _build_final_assessment(auth_ctx, verification_conclusion)
     else:
         tx_snapshot, doc_analyses, risk_assessment, verification_conclusion = (
             None,
@@ -574,6 +713,9 @@ def run_agent_chat(
             None,
             None,
         )
+        final_assessment = None
+
+    relevant_sections = _resolve_relevant_sections(payload.question, ai_payload, auth_ctx)
 
     resolved_review_status = ai_payload.review_status
     if resolved_review_status is None:
@@ -641,6 +783,8 @@ def run_agent_chat(
             "comparison_rows": [row.model_dump() for row in comparison_rows],
             "finding_cards": [c.model_dump() for c in finding_cards],
             "action_links": [a.model_dump() for a in action_links],
+            "final_assessment": final_assessment.model_dump() if final_assessment else None,
+            "relevant_sections": relevant_sections,
             "caveat": caveat,
         },
         citations_json=[c.model_dump() for c in grounded_citations],

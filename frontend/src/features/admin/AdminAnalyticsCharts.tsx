@@ -121,12 +121,24 @@ export function PlatformActivityChart({
   const activeHoverPoint =
     hoverIdx !== null && series[hoverIdx] ? series[hoverIdx] : null;
 
+  const escapeCsvCell = (value: string | number): string => {
+    const raw = String(value);
+    const neutralized = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+    return `"${neutralized.replace(/"/g, '""')}"`;
+  };
+
   const handleDownloadCsv = () => {
     if (series.length === 0) return;
     const header = "bucket,label,workspaces,users,transactions,documents";
-    const rows = series.map(
-      (p) =>
-        `${p.bucket_key},"${p.label}",${p.workspaces},${p.users},${p.transactions},${p.documents}`,
+    const rows = series.map((p) =>
+      [
+        escapeCsvCell(p.bucket_key),
+        escapeCsvCell(p.label),
+        p.workspaces,
+        p.users,
+        p.transactions,
+        p.documents,
+      ].join(","),
     );
     const blob = new Blob([[header, ...rows].join("\n")], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);

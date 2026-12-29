@@ -33,7 +33,7 @@ export function InputField({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={inputId} className="text-sm font-semibold text-[#0F172A]">
+      <label htmlFor={inputId} className="text-sm font-semibold text-[#172B4D]">
         {label}
         {required ? (
           <span aria-hidden="true" className="ml-1 text-[#DC2626]">
@@ -43,7 +43,7 @@ export function InputField({
       </label>
 
       {hint ? (
-        <span id={hintId} className="text-xs text-[#475569]">
+        <span id={hintId} className="text-xs text-[#64748B]">
           {hint}
         </span>
       ) : null}
@@ -55,12 +55,12 @@ export function InputField({
           required={required}
           aria-invalid={error ? "true" : undefined}
           aria-describedby={describedBy}
-          className={`w-full min-h-12 rounded-xl border bg-[#F8FAFC] px-3.5 py-2.5 text-base text-[#0F172A] placeholder:text-[#64748B] transition-colors ${
+          className={`w-full min-h-11.5 rounded-xl border bg-[#F5F9FE] px-3.5 py-2.5 text-sm sm:text-[15px] text-[#172B4D] placeholder:text-[#94A3B8] transition-colors ${
             isPasswordToggle ? "pr-24" : ""
           } ${
             error
               ? "border-[#DC2626] bg-[#FEF2F2]/40"
-              : "border-[#CBD5E1] hover:border-[#94A3B8] focus:bg-white focus:border-[#2563EB]"
+              : "border-[#E2EAF3] hover:border-[#60A5FA]/60 focus:bg-white focus:border-[#2563EB]"
           } ${className}`}
           {...props}
         />
@@ -71,7 +71,7 @@ export function InputField({
             onClick={() => setShowPassword((prev) => !prev)}
             aria-pressed={showPassword}
             aria-label={showPassword ? "Hide password" : "Show password"}
-            className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold text-[#142B55] hover:bg-[#E2E8F0]/60 cursor-pointer"
+            className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold text-[#172B4D] hover:bg-[#EDF5FC] transition-colors cursor-pointer"
           >
             {showPassword ? (
               <EyeOff className="h-4 w-4" aria-hidden="true" />

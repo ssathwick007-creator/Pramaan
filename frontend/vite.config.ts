@@ -2,17 +2,11 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-declare global {
-  interface ImportMeta {
-    readonly dirname: string;
-  }
-}
-
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
-      "@": `${import.meta.dirname}/src`,
+      "@": decodeURIComponent(new URL("./src", import.meta.url).pathname).replace(/^\//, ""),
     },
   },
   server: {

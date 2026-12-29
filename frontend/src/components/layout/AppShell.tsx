@@ -1,28 +1,32 @@
+import { Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Activity,
-  CheckCircle2,
-  FileCheck2,
-  FileText,
-  FolderKanban,
-  LayoutDashboard,
-  LogIn,
-  Menu,
-  ShieldCheck,
-  Sparkles,
-  UserCircle2,
-  X,
-  type LucideIcon,
-} from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, NavLink, Outlet, useLocation, useOutletContext } from "react-router-dom";
-import { Badge, BrandMark } from "@/components/ui";
-import { fetchHealthStatus } from "@/lib/api";
+  NavLink,
+  Outlet,
+  useLocation,
+  useNavigate,
+  useOutletContext,
+} from "react-router-dom";
+import { GlobalHeaderControls } from "@/components/layout/GlobalHeaderControls";
+import { Badge, BrandMark, ProductIcon, type ProductIconName } from "@/components/ui";
+import { AgentLauncher } from "@/features/agent/AgentLauncher";
+import { useAuth } from "@/features/auth/AuthContext";
+import { fetchHealthStatus, getReadinessOverview } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
+import { useNotifications, type AppNotificationItem } from "@/lib/notifications";
 import type { HealthResponse } from "@/types/api";
 
 interface NavItem {
-  label: string;
   to: string;
-  icon: LucideIcon;
+  labelKey: string;
+  fallbackLabel: string;
+  iconName: ProductIconName;
+}
+
+interface NavGroup {
+  headingKey: string;
+  fallbackHeading: string;
+  items: NavItem[];
 }
 
 export interface AppHealthContext {
@@ -36,35 +40,133 @@ export function useAppHealth(): AppHealthContext {
   return useOutletContext<AppHealthContext>();
 }
 
-const NAV_ITEMS: NavItem[] = [
-  { label: "Dashboard", to: "/dashboard", icon: LayoutDashboard },
-  { label: "Transactions", to: "/transactions", icon: FolderKanban },
-  { label: "Documents", to: "/documents", icon: FileText },
-  { label: "Verification", to: "/verification", icon: ShieldCheck },
-  { label: "Evidence Intelligence", to: "/evidence-intelligence", icon: Sparkles },
-  { label: "Readiness", to: "/readiness", icon: CheckCircle2 },
-  { label: "Reports", to: "/reports", icon: FileCheck2 },
+const NAV_GROUPS: NavGroup[] = [
+  {
+    headingKey: "nav.workspace",
+    fallbackHeading: "Workspace",
+    items: [
+      {
+        to: "/dashboard",
+        labelKey: "nav.dashboard",
+        fallbackLabel: "Dashboard",
+        iconName: "dashboard",
+      },
+      {
+        to: "/transactions",
+        labelKey: "nav.transactions",
+        fallbackLabel: "Transactions",
+        iconName: "transactions",
+      },
+    ],
+  },
+  {
+    headingKey: "nav.documentManagement",
+    fallbackHeading: "Document Management",
+    items: [
+      {
+        to: "/documents",
+        labelKey: "nav.documents",
+        fallbackLabel: "Evidence Documents",
+        iconName: "documents",
+      },
+      {
+        to: "/verification",
+        labelKey: "nav.verification",
+        fallbackLabel: "Document Verification",
+        iconName: "verification",
+      },
+      {
+        to: "/readiness",
+        labelKey: "nav.readiness",
+        fallbackLabel: "Missing Documents",
+        iconName: "readiness",
+      },
+      {
+        to: "/reports",
+        labelKey: "nav.reports",
+        fallbackLabel: "Reports",
+        iconName: "reports",
+      },
+    ],
+  },
+  {
+    headingKey: "nav.intelligence",
+    fallbackHeading: "Intelligence",
+    items: [
+      {
+        to: "/evidence-intelligence",
+        labelKey: "nav.evidenceIntelligence",
+        fallbackLabel: "Evidence Analysis",
+        iconName: "intelligence",
+      },
+    ],
+  },
+  {
+    headingKey: "nav.account",
+    fallbackHeading: "Account",
+    items: [
+      {
+        to: "/settings",
+        labelKey: "nav.businessProfile",
+        fallbackLabel: "Business Profile",
+        iconName: "settings",
+      },
+    ],
+  },
 ];
 
-const ROUTE_TITLES: Record<string, string> = {
-  "/dashboard": "Dashboard",
-  "/transactions": "Transactions",
-  "/documents": "Documents",
-  "/verification": "Cross-Document Verification",
-  "/evidence-intelligence": "Evidence Intelligence",
-  "/readiness": "Evidence Readiness",
-  "/reports": "Reports",
-};
+function resolveRouteMeta(pathname: string): { titleKey: string; fallbackTitle: string } {
+  if (pathname.startsWith("/transactions")) {
+    return { titleKey: "nav.transactions", fallbackTitle: "Transactions" };
+  }
+  if (pathname.startsWith("/documents")) {
+    return { titleKey: "nav.documents", fallbackTitle: "Evidence Documents" };
+  }
+  if (pathname.startsWith("/verification")) {
+    return { titleKey: "nav.verification", fallbackTitle: "Document Verification" };
+  }
+  if (pathname.startsWith("/evidence-intelligence")) {
+    return { titleKey: "nav.evidenceIntelligence", fallbackTitle: "Evidence Analysis" };
+  }
+  if (pathname.startsWith("/readiness")) {
+    return { titleKey: "nav.readiness", fallbackTitle: "Missing Documents" };
+  }
+  if (pathname.startsWith("/reports")) {
+    return { titleKey: "nav.reports", fallbackTitle: "Reports" };
+  }
+  if (pathname.startsWith("/settings")) {
+    return { titleKey: "nav.businessProfile", fallbackTitle: "Business Profile" };
+  }
+  return { titleKey: "nav.dashboard", fallbackTitle: "Dashboard" };
+}
+
+function extractTransactionContext(pathname: string): string | null {
+  const match = pathname.match(
+    /^\/(?:transactions|documents|verification|evidence-intelligence|readiness|reports)\/([^/]+)/,
+  );
+  return match?.[1] ?? null;
+}
 
 export function AppShell() {
   const location = useLocation();
+  const navigate = useNavigate();
+  const { user, business, membershipRole, logout } = useAuth();
+  const { t } = useI18n();
+  const { setSourceNotifications } = useNotifications();
+
   const drawerRef = useRef<HTMLDialogElement>(null);
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
   const [healthLoading, setHealthLoading] = useState(true);
 
-  const pageTitle = ROUTE_TITLES[location.pathname] ?? "Workspace";
+  const routeMeta = resolveRouteMeta(location.pathname);
+  const pageTitle = t(routeMeta.titleKey, routeMeta.fallbackTitle);
+  const transactionContext = useMemo(
+    () => extractTransactionContext(location.pathname),
+    [location.pathname],
+  );
 
   useEffect(() => {
     document.title = `${pageTitle} | PRAMAAN`;
@@ -88,175 +190,261 @@ export function AppShell() {
     void refreshHealth();
   }, [refreshHealth]);
 
-  const openDrawer = () => {
+  useEffect(() => {
+    if (!business?.id) {
+      setSourceNotifications([]);
+      return;
+    }
+
+    let cancelled = false;
+    getReadinessOverview()
+      .then((res) => {
+        if (cancelled) return;
+        const generated: AppNotificationItem[] = [];
+        for (const item of res.items) {
+          if (item.verification_is_stale) {
+            generated.push({
+              id: `stale-${item.transaction_id}-${item.assessed_at}`,
+              title: `Verification outdated · ${item.transaction_code}`,
+              description: `${item.buyer_name} documents changed after the last verification run.`,
+              timestamp: item.latest_recorded_at ?? item.assessed_at,
+              tone: "warning",
+              targetUrl: `/transactions/${item.transaction_id}`,
+            });
+          } else if (item.readiness_status === "ACTION_REQUIRED") {
+            generated.push({
+              id: `action-${item.transaction_id}-${item.discrepancy_count}`,
+              title: `Discrepancy requires review · ${item.transaction_code}`,
+              description: item.headline || `${item.discrepancy_count} finding(s) detected for ${item.buyer_name}.`,
+              timestamp: item.latest_recorded_at ?? item.assessed_at,
+              tone: "error",
+              targetUrl: `/readiness/${item.transaction_id}`,
+            });
+          } else if (item.readiness_status === "INSUFFICIENT_INFORMATION") {
+            generated.push({
+              id: `missing-${item.transaction_id}-${item.missing_evidence_count}`,
+              title: `Missing evidence · ${item.transaction_code}`,
+              description: item.headline || `${item.missing_evidence_count} item(s) still missing for ${item.buyer_name}.`,
+              timestamp: item.latest_recorded_at ?? item.assessed_at,
+              tone: "info",
+              targetUrl: `/transactions/${item.transaction_id}`,
+            });
+          }
+        }
+        setSourceNotifications(generated.slice(0, 15));
+      })
+      .catch(() => {
+        if (!cancelled) setSourceNotifications([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [business?.id, location.pathname, setSourceNotifications]);
+
+  const openMobileDrawer = () => {
     const dialog = drawerRef.current;
     if (dialog && !dialog.open) {
       dialog.showModal();
-      setDrawerOpen(true);
     }
   };
 
-  const closeDrawer = () => {
+  const closeMobileDrawer = () => {
     const dialog = drawerRef.current;
     if (dialog?.open) {
       dialog.close();
     }
-    setDrawerOpen(false);
   };
 
-  const renderNavLinks = (onNavigate?: () => void) => (
-    <ul className="space-y-1">
-      {NAV_ITEMS.map(({ label, to, icon: Icon }) => (
-        <li key={to}>
-          <NavLink
-            to={to}
-            onClick={onNavigate}
-            className={({ isActive }) =>
-              `flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-colors ${
-                isActive
-                  ? "bg-white/15 text-white shadow-xs"
-                  : "text-white/75 hover:bg-white/10 hover:text-white"
-              }`
-            }
-          >
-            <Icon className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
-            <span className="truncate">{label}</span>
-          </NavLink>
-        </li>
-      ))}
-    </ul>
-  );
+  const handleSignOut = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await logout();
+      setSourceNotifications([]);
+      navigate("/login", { replace: true });
+    } finally {
+      setSigningOut(false);
+    }
+  };
 
-  const renderUserProfile = (onNavigate?: () => void) => (
-    <div className="border-t border-white/12 pt-4">
-      <div className="flex items-center gap-3 rounded-xl bg-white/8 px-3 py-2.5">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#168C83] text-white">
-          <UserCircle2 className="h-5 w-5" aria-hidden="true" />
+  const renderNavGroups = (compact: boolean, onItemClick?: () => void) => (
+    <div className="space-y-5">
+      {NAV_GROUPS.map((group) => (
+        <div key={group.headingKey}>
+          {!compact ? (
+            <p className="mb-2 px-3 text-[11px] font-bold uppercase tracking-[0.11em] text-[#64748B]">
+              {t(group.headingKey, group.fallbackHeading)}
+            </p>
+          ) : null}
+          <ul className="space-y-1">
+            {group.items.map((item) => {
+              const label = t(item.labelKey, item.fallbackLabel);
+              return (
+                <li key={item.to}>
+                  <NavLink
+                    to={item.to}
+                    onClick={onItemClick}
+                    title={compact ? label : undefined}
+                    className={({ isActive }) =>
+                      `group flex items-center ${compact ? "justify-center px-2" : "gap-3 px-3"} h-11 rounded-xl text-[13px] transition-all duration-150 ${
+                        isActive
+                          ? "bg-[#EDF5FC] text-[#2563EB] font-bold border border-[#DBEAFE] shadow-[0_1px_2px_rgba(37,99,235,0.06)]"
+                          : "text-[#475569] font-medium border border-transparent hover:bg-[#F5F9FE] hover:text-[#172B4D]"
+                      }`
+                    }
+                  >
+                    {({ isActive }) => (
+                      <>
+                        <span
+                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                            isActive
+                              ? "bg-[#DBEAFE] text-[#2563EB]"
+                              : "bg-transparent group-hover:bg-[#EDF5FC]"
+                          }`}
+                        >
+                          <ProductIcon
+                            name={item.iconName}
+                            className="h-[20px] w-[20px]"
+                            tone={isActive ? "on-light" : "on-light-muted"}
+                          />
+                        </span>
+                        {!compact ? <span className="truncate">{label}</span> : null}
+                      </>
+                    )}
+                  </NavLink>
+                </li>
+              );
+            })}
+          </ul>
         </div>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold text-white">MSME Supplier</p>
-          <p className="truncate text-xs text-white/70">Auth wired in Phase 2</p>
-        </div>
-      </div>
-      <div className="mt-2.5 flex gap-2">
-        <Link
-          to="/login"
-          onClick={onNavigate}
-          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-white/90 hover:bg-white/12"
-        >
-          <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
-          Sign in UI
-        </Link>
-        <Link
-          to="/register"
-          onClick={onNavigate}
-          className="inline-flex flex-1 items-center justify-center rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-white/90 hover:bg-white/12"
-        >
-          Register UI
-        </Link>
-      </div>
+      ))}
     </div>
   );
 
   return (
-    <div className="min-h-dvh bg-[#F5F7FA] text-[#0F172A] lg:grid lg:grid-cols-[264px_1fr]">
-      <a
-        href="#main-content"
-        className="visually-hidden fixed left-3 top-3 z-50 rounded-lg bg-[#142B55] px-4 py-2 text-sm font-semibold text-white shadow-lg"
+    <div className="flex min-h-dvh bg-[#F5F9FE] text-[#172B4D]">
+      {/* Desktop Light Collapsible Sidebar */}
+      <aside
+        aria-label="Primary navigation"
+        className={`hidden lg:flex lg:flex-col lg:shrink-0 border-r border-[#E2EAF3] bg-white transition-[width] duration-200 ${
+          sidebarCollapsed ? "lg:w-[82px]" : "lg:w-[260px]"
+        }`}
       >
-        Skip to main content
-      </a>
-
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col lg:justify-between bg-[#142B55] px-4 py-5 text-white sticky top-0 h-dvh overflow-y-auto">
-        <div className="space-y-6">
-          <div className="px-2">
-            <Link to="/dashboard" className="inline-block rounded-lg">
-              <BrandMark theme="light" />
-            </Link>
-          </div>
-          <nav aria-label="Primary">{renderNavLinks()}</nav>
+        <div
+          className={`flex h-16 items-center border-b border-[#E2EAF3] ${
+            sidebarCollapsed ? "justify-center px-2" : "justify-between px-4"
+          }`}
+        >
+          <BrandMark theme="dark" compact={sidebarCollapsed} />
+          <button
+            type="button"
+            onClick={() => setSidebarCollapsed((c) => !c)}
+            aria-label={sidebarCollapsed ? "Expand navigation" : "Collapse navigation"}
+            aria-expanded={!sidebarCollapsed}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#64748B] hover:bg-[#EDF5FC] hover:text-[#2563EB] transition-colors cursor-pointer"
+          >
+            {sidebarCollapsed ? (
+              <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
         </div>
-        {renderUserProfile()}
+
+        <nav
+          aria-label="Sidebar navigation"
+          className="flex-1 overflow-y-auto px-3 py-5"
+        >
+          {renderNavGroups(sidebarCollapsed)}
+        </nav>
       </aside>
 
       {/* Mobile Navigation Drawer */}
       <dialog
         ref={drawerRef}
-        id="mobile-nav-drawer"
-        aria-label="Primary navigation"
-        onClose={() => setDrawerOpen(false)}
-        onClick={(event) => {
-          if (event.target === drawerRef.current) {
-            closeDrawer();
+        aria-label="Mobile navigation drawer"
+        onClick={(e) => {
+          if (e.target === drawerRef.current) {
+            closeMobileDrawer();
           }
         }}
-        className="m-0 h-dvh max-h-none w-72 max-w-[85dvw] border-0 bg-[#142B55] p-0 text-white backdrop:bg-slate-950/50 lg:hidden"
+        className="m-0 h-dvh max-h-dvh w-[280px] max-w-[85vw] border-r border-[#E2EAF3] bg-white p-0 text-[#172B4D] shadow-2xl backdrop:bg-[#172B4D]/35 backdrop:backdrop-blur-[2px] lg:hidden"
       >
-        <div className="flex h-full flex-col justify-between overflow-y-auto px-4 py-5">
-          <div className="space-y-6">
-            <div className="flex items-center justify-between px-1">
-              <BrandMark theme="light" />
-              <button
-                type="button"
-                onClick={closeDrawer}
-                aria-label="Close navigation menu"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-white/80 hover:bg-white/10 hover:text-white cursor-pointer"
-              >
-                <X className="h-5 w-5" aria-hidden="true" />
-              </button>
-            </div>
-            <nav aria-label="Mobile">{renderNavLinks(closeDrawer)}</nav>
+        <div className="flex h-full flex-col">
+          <div className="flex h-16 items-center justify-between border-b border-[#E2EAF3] px-4">
+            <BrandMark theme="dark" />
+            <button
+              type="button"
+              onClick={closeMobileDrawer}
+              aria-label="Close navigation menu"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-[#64748B] hover:bg-[#EDF5FC] hover:text-[#172B4D] cursor-pointer"
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
           </div>
-          {renderUserProfile(closeDrawer)}
+          <nav aria-label="Mobile navigation" className="flex-1 overflow-y-auto px-3 py-5">
+            {renderNavGroups(false, closeMobileDrawer)}
+          </nav>
         </div>
       </dialog>
 
-      {/* Main Column */}
-      <div className="flex min-w-0 flex-col">
-        <header className="sticky top-0 z-20 flex min-h-16 items-center justify-between gap-4 border-b border-[#E2E8F0] bg-white/95 px-4 backdrop-blur-xs sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3 min-w-0">
+      {/* Main Content Workspace */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-[#E2EAF3] bg-white/95 px-4 sm:px-6 lg:px-8 backdrop-blur-sm">
+          <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
-              onClick={openDrawer}
+              onClick={openMobileDrawer}
               aria-label="Open navigation menu"
-              aria-expanded={drawerOpen}
-              aria-controls="mobile-nav-drawer"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#E2E8F0] text-[#142B55] hover:bg-[#F8FAFC] lg:hidden cursor-pointer"
+              className="inline-flex h-9.5 w-9.5 items-center justify-center rounded-xl border border-[#E2EAF3] bg-white text-[#172B4D] hover:bg-[#F5F9FE] lg:hidden cursor-pointer"
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
-            <div className="min-w-0">
-              <p className="truncate text-sm font-bold text-[#0F172A]">{pageTitle}</p>
-              <p className="hidden truncate text-xs text-[#475569] sm:block">
-                Payment Evidence Intelligence Workspace
-              </p>
+
+            <div className="lg:hidden">
+              <BrandMark theme="dark" compact />
+            </div>
+
+            <div className="flex min-w-0 items-center gap-2.5">
+              <h1 className="truncate text-base sm:text-lg font-extrabold tracking-[-0.015em] text-[#172B4D]">
+                {pageTitle}
+              </h1>
+              {business?.business_name ? (
+                <Badge tone="neutral" className="hidden sm:inline-flex">
+                  {business.business_name}
+                </Badge>
+              ) : null}
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
-            {health?.status === "ok" ? (
-              <Badge tone="teal">
-                <Activity className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>API Connected</span>
-              </Badge>
-            ) : healthError ? (
-              <Badge tone="red">
-                <Activity className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>API Offline</span>
-              </Badge>
-            ) : (
-              <Badge tone="neutral">Checking API…</Badge>
-            )}
-          </div>
+          <GlobalHeaderControls
+            userName={user?.full_name}
+            userEmail={user?.email}
+            businessName={business?.business_name}
+            roleLabel={membershipRole}
+            gstin={business?.gstin}
+            settingsTo="/settings"
+            onSignOut={() => void handleSignOut()}
+            signingOut={signingOut}
+          />
         </header>
 
-        <main id="main-content" tabIndex={-1} className="flex-1 px-4 py-6 sm:px-6 lg:px-8">
-          <div className="mx-auto max-w-6xl">
-            <Outlet context={{ health, healthError, healthLoading, refreshHealth } satisfies AppHealthContext} />
-          </div>
+        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
+          <Outlet
+            context={
+              {
+                health,
+                healthError,
+                healthLoading,
+                refreshHealth,
+              } satisfies AppHealthContext
+            }
+          />
         </main>
       </div>
+
+      <AgentLauncher transactionId={transactionContext ?? undefined} />
     </div>
   );
 }

@@ -1,19 +1,32 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Button, InputField } from "@/components/ui";
+import { useAuth } from "@/features/auth/AuthContext";
 import { AuthSplitLayout } from "@/features/auth/AuthSplitLayout";
+import { ApiRequestError } from "@/lib/api";
 
 interface FormErrors {
   email?: string;
   password?: string;
 }
 
+interface LocationState {
+  from?: string;
+  sessionExpired?: boolean;
+}
+
 export function LoginPage() {
+  const { login } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const state = location.state as LocationState | null;
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
-  const [phaseNotice, setPhaseNotice] = useState<string | null>(null);
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     document.title = "Sign in | PRAMAAN";
@@ -28,13 +41,14 @@ export function LoginPage() {
     }
     if (field === "password") {
       if (!value) return "Enter your password.";
-      if (value.length < 8) return "Password must be at least 8 characters.";
     }
     return undefined;
   };
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (isSubmitting) return;
+
     const nextErrors: FormErrors = {
       email: validateField("email", email),
       password: validateField("password", password),
@@ -42,7 +56,7 @@ export function LoginPage() {
     setErrors(nextErrors);
 
     if (nextErrors.email || nextErrors.password) {
-      setPhaseNotice(null);
+      setServerError(null);
       const firstInvalidName = nextErrors.email ? "email" : "password";
       event.currentTarget
         .querySelector<HTMLInputElement>(`input[name="${firstInvalidName}"]`)
@@ -50,32 +64,77 @@ export function LoginPage() {
       return;
     }
 
-    setPhaseNotice(
-      "Phase 1 UI validated. Authentication API endpoints are scheduled for Phase 2 — use the Workspace button to inspect the application shell.",
-    );
+    setIsSubmitting(true);
+    setServerError(null);
+
+    try {
+      const session = await login({
+        email: email.trim(),
+        password,
+        remember_me: rememberMe,
+      });
+
+      if (!session.business.onboarding_completed) {
+        navigate("/onboarding", { replace: true });
+        return;
+      }
+
+      const target =
+        state?.from && state.from !== "/login" && state.from !== "/register"
+          ? state.from
+          : "/dashboard";
+      navigate(target, { replace: true });
+    } catch (err: unknown) {
+      if (err instanceof ApiRequestError) {
+        setServerError(err.message);
+      } else {
+        setServerError("Unable to sign in right now. Please try again.");
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
     <AuthSplitLayout>
       <div className="mx-auto w-full max-w-md space-y-6">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-[-0.02em] text-[#0F172A] sm:text-3xl">
+          <h1 className="text-2xl font-extrabold tracking-[-0.02em] text-[#172B4D] sm:text-3xl">
             Welcome back
           </h1>
-          <p className="mt-1.5 text-sm text-[#475569]">
+          <p className="mt-1.5 text-sm text-[#64748B]">
             Sign in to review transaction evidence and readiness checks.
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} noValidate className="space-y-5" aria-label="Sign in">
+        <form onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-5" aria-label="Sign in">
+          {state?.sessionExpired && !serverError ? (
+            <div
+              role="status"
+              className="rounded-xl border border-[#F7D7A2] bg-[#FEF7EC] px-4 py-3 text-sm font-medium text-[#8E5910]"
+            >
+              Your workspace session expired or was signed out. Sign in to continue.
+            </div>
+          ) : null}
+
+          {serverError ? (
+            <div
+              role="alert"
+              className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm font-medium text-[#991B1B]"
+            >
+              {serverError}
+            </div>
+          ) : null}
+
           <InputField
             label="Email address"
             name="email"
             type="email"
-            autoComplete="email"
+            autoComplete="username"
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
+            enterKeyHint="next"
             placeholder="finance@supplier.in"
             value={email}
             onChange={(e) => {
@@ -118,36 +177,31 @@ export function LoginPage() {
                 name="remember"
                 checked={rememberMe}
                 onChange={(e) => setRememberMe(e.target.checked)}
-                className="h-4.5 w-4.5 rounded border-[#94A3B8] accent-[#142B55]"
+                className="h-4.5 w-4.5 rounded border-[#94A3B8] accent-[#2563EB]"
               />
-              <span>Remember me</span>
+              <span>Remember me for 14 days</span>
             </label>
-            <span className="text-xs font-medium text-[#64748B]">Reset available in Phase 2</span>
           </div>
 
-          {phaseNotice ? (
-            <div
-              role="status"
-              className="rounded-xl border border-[#2563EB]/25 bg-[#EFF6FF] px-4 py-3 text-xs font-medium text-[#1E3A8A]"
-            >
-              {phaseNotice}{" "}
-              <Link to="/dashboard" className="font-bold underline">
-                Open Workspace →
-              </Link>
-            </div>
-          ) : null}
-
-          <Button type="submit" variant="accent" size="lg" fullWidth>
-            Sign in
+          <Button type="submit" variant="primary" size="lg" fullWidth disabled={isSubmitting}>
+            {isSubmitting ? "Signing in…" : "Sign in"}
           </Button>
         </form>
 
-        <p className="text-center text-sm text-[#475569]">
-          New here?{" "}
-          <Link to="/register" className="font-bold text-[#2563EB] hover:underline">
-            Create an account
-          </Link>
-        </p>
+        <div className="space-y-3 text-center">
+          <p className="text-sm text-[#64748B]">
+            New here?{" "}
+            <Link to="/register" className="font-bold text-[#2563EB] hover:underline">
+              Create an account
+            </Link>
+          </p>
+          <p className="text-xs text-[#64748B]">
+            Platform operations team?{" "}
+            <Link to="/admin/login" className="font-semibold text-[#172B4D] hover:text-[#2563EB] hover:underline">
+              Admin Console Sign In
+            </Link>
+          </p>
+        </div>
       </div>
     </AuthSplitLayout>
   );

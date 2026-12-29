@@ -7,7 +7,7 @@ export interface CardProps extends HTMLAttributes<HTMLDivElement> {
 export function Card({ className = "", children, ...props }: CardProps) {
   return (
     <div
-      className={`bg-white border border-[#E2E8F0] rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04)] ${className}`}
+      className={`bg-white border border-[#E2EAF3] rounded-2xl shadow-[0_1px_3px_rgba(23,43,77,0.04)] ${className}`}
       {...props}
     >
       {children}
@@ -17,7 +17,7 @@ export function Card({ className = "", children, ...props }: CardProps) {
 
 export function CardHeader({ className = "", children, ...props }: CardProps) {
   return (
-    <div className={`px-6 pt-6 pb-4 border-b border-[#F1F5F9] ${className}`} {...props}>
+    <div className={`px-5 py-4 sm:px-6 border-b border-[#E2EAF3] ${className}`} {...props}>
       {children}
     </div>
   );
@@ -31,7 +31,7 @@ export function CardTitle({
   children: ReactNode;
 }) {
   return (
-    <h2 className={`text-base font-bold tracking-[-0.01em] text-[#0F172A] ${className}`}>
+    <h2 className={`text-[15px] font-bold tracking-[-0.01em] text-[#172B4D] ${className}`}>
       {children}
     </h2>
   );
@@ -44,12 +44,12 @@ export function CardDescription({
   className?: string;
   children: ReactNode;
 }) {
-  return <p className={`mt-1 text-sm text-[#475569] ${className}`}>{children}</p>;
+  return <p className={`mt-0.5 text-xs sm:text-sm text-[#64748B] ${className}`}>{children}</p>;
 }
 
 export function CardContent({ className = "", children, ...props }: CardProps) {
   return (
-    <div className={`p-6 ${className}`} {...props}>
+    <div className={`p-5 sm:p-6 ${className}`} {...props}>
       {children}
     </div>
   );

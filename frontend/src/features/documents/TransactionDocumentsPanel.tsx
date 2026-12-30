@@ -24,6 +24,7 @@ import {
   Skeleton,
 } from "@/components/ui";
 import { DocumentPreviewModal } from "@/features/documents/DocumentPreviewModal";
+import { DocumentQualityBadge } from "@/features/documents/DocumentQualityBadge";
 import { DocumentUploadZone } from "@/features/documents/DocumentUploadZone";
 import { ExtractionStatusBadge } from "@/features/documents/ExtractionStatusBadge";
 import { ReplaceDocumentModal } from "@/features/documents/ReplaceDocumentModal";
@@ -158,6 +159,7 @@ export function TransactionDocumentsPanel({
             confidence={doc.latest_extraction_confidence}
           />
         </div>
+        <DocumentQualityBadge assessment={doc.quality_assessment} showReasons />
         <p className="truncate text-xs text-[#667085]">
           {doc.original_filename} &middot;{" "}
           <span className="tabular-nums">{formatFileSize(doc.file_size_bytes)}</span> &middot;{" "}

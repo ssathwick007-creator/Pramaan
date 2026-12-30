@@ -1,9 +1,13 @@
 import {
+  AlertTriangle,
   ArrowRight,
   Building2,
+  CalendarClock,
   FolderKanban,
+  IndianRupee,
   Plus,
   RefreshCw,
+  ShieldCheck,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -19,9 +23,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-  DataTable,
   DistributionBarChart,
-  EmptyState,
   KpiStatCard,
   ProductIcon,
   ProgressMetricBar,
@@ -29,64 +31,22 @@ import {
   TransactionActivityBarChart,
   VerificationStatusPill,
   type ProductIconName,
-  type TableColumn,
 } from "@/components/ui";
 import { useAuth } from "@/features/auth/AuthContext";
-import { TransactionStatusBadge } from "@/features/transactions/TransactionStatusBadge";
+import { RecentTransactionsCard } from "@/features/dashboard/RecentTransactionsCard";
 import {
   getReadinessOverview,
+  getRiskRadar,
   getTransactionDashboardAnalytics,
 } from "@/lib/api";
-import { formatCurrency, formatDateTime } from "@/lib/formatters";
+import { formatCurrency } from "@/lib/formatters";
 import { useI18n } from "@/lib/i18n";
 import type {
   AdminOverviewRange,
   ReadinessOverviewResponse,
+  RiskRadarResponse,
   TransactionDashboardAnalyticsResponse,
-  TransactionSummary,
 } from "@/types/api";
-
-const RECENT_COLUMNS: TableColumn<TransactionSummary>[] = [
-  {
-    key: "transaction_code",
-    header: "Case Ref",
-    render: (row) => (
-      <Link
-        to={`/transactions/${row.id}`}
-        className="font-mono text-xs font-bold text-[#2563EB] hover:text-[#1D4ED8] hover:underline"
-      >
-        {row.transaction_code}
-      </Link>
-    ),
-  },
-  {
-    key: "buyer_name",
-    header: "Buyer",
-    render: (row) => <span className="text-xs font-semibold text-[#172B4D]">{row.buyer_name}</span>,
-  },
-  {
-    key: "claimed_amount",
-    header: "Claim Value",
-    align: "right",
-    render: (row) => (
-      <span className="font-bold text-[#172B4D] tabular-nums">
-        {formatCurrency(row.claimed_amount, row.currency)}
-      </span>
-    ),
-  },
-  {
-    key: "status",
-    header: "Status",
-    render: (row) => <TransactionStatusBadge status={row.status} />,
-  },
-  {
-    key: "updated_at",
-    header: "Updated",
-    render: (row) => (
-      <span className="text-xs text-[#64748B] tabular-nums">{formatDateTime(row.updated_at)}</span>
-    ),
-  },
-];
 
 export function DashboardPage() {
   const { t } = useI18n();
@@ -97,6 +57,7 @@ export function DashboardPage() {
   const [analyticsRange, setAnalyticsRange] = useState<AdminOverviewRange>("30d");
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const [readinessOverview, setReadinessOverview] = useState<ReadinessOverviewResponse | null>(null);
+  const [riskRadar, setRiskRadar] = useState<RiskRadarResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -105,12 +66,14 @@ export function DashboardPage() {
     if (background) setRefreshing(true);
     else setLoading(true);
     try {
-      const [analyticsRes, readyRes] = await Promise.all([
+      const [analyticsRes, readyRes, radarRes] = await Promise.all([
         getTransactionDashboardAnalytics(analyticsRange),
         getReadinessOverview(),
+        getRiskRadar().catch(() => null),
       ]);
       setAnalytics(analyticsRes);
       setReadinessOverview(readyRes);
+      setRiskRadar(radarRes);
       setLoadError(null);
     } catch (err: unknown) {
       setLoadError(err instanceof Error ? err.message : "Unable to load workspace overview.");
@@ -185,7 +148,7 @@ export function DashboardPage() {
       {/* Workspace Header & Identity */}
       <section
         aria-label="Workspace welcome and business identity"
-        className="rounded-2xl border border-[#E2EAF3] bg-white p-5 sm:p-6 pramaan-evidence-grid shadow-[0_1px_3px_rgba(37,99,235,0.05)]"
+        className="rounded-2xl border border-[#E2EAF3] bg-white p-5 sm:p-6 shadow-[0_1px_3px_rgba(23,43,77,0.04)]"
       >
         <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
           <div className="space-y-2.5 min-w-0">
@@ -422,12 +385,12 @@ export function DashboardPage() {
                   ]}
                 />
 
-                <div className="grid gap-4 border-t border-[#E3E8EF] pt-4 sm:grid-cols-2">
+                <div className="grid gap-4 border-t border-[#E2EAF3] pt-4 sm:grid-cols-2">
                   <ProgressMetricBar
                     label="Up-to-date Cross-Document Verification"
                     value={currentVerificationCases}
                     max={readinessItems.length}
-                    color="#168C83"
+                    color="#0F9F9A"
                   />
                   <ProgressMetricBar
                     label="Business Identity Completeness"
@@ -447,33 +410,33 @@ export function DashboardPage() {
             <CardDescription>Live case findings grouped by audit signal</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            <div className="flex items-center justify-between rounded-xl border border-[#E3E8EF] bg-[#F5F7FA]/60 px-3.5 py-2.5">
+            <div className="flex items-center justify-between rounded-xl border border-[#E2EAF3] bg-[#F5F9FE] px-3.5 py-2.5">
               <VerificationStatusPill kind="verified" label="Verified Claims" />
-              <span className="text-base font-bold text-[#17243A] tabular-nums">
+              <span className="text-base font-bold text-[#172B4D] tabular-nums">
                 {loading ? "—" : verifiedClaims}
               </span>
             </div>
-            <div className="flex items-center justify-between rounded-xl border border-[#E3E8EF] bg-[#F5F7FA]/60 px-3.5 py-2.5">
+            <div className="flex items-center justify-between rounded-xl border border-[#E2EAF3] bg-[#F5F9FE] px-3.5 py-2.5">
               <VerificationStatusPill kind="uncertain" label="Pending Verification" />
-              <span className="text-base font-bold text-[#17243A] tabular-nums">
+              <span className="text-base font-bold text-[#172B4D] tabular-nums">
                 {loading ? "—" : pendingClaims}
               </span>
             </div>
-            <div className="flex items-center justify-between rounded-xl border border-[#E3E8EF] bg-[#F5F7FA]/60 px-3.5 py-2.5">
+            <div className="flex items-center justify-between rounded-xl border border-[#E2EAF3] bg-[#F5F9FE] px-3.5 py-2.5">
               <VerificationStatusPill kind="warning" label="Claims Requiring Attention" />
-              <span className="text-base font-bold text-[#17243A] tabular-nums">
+              <span className="text-base font-bold text-[#172B4D] tabular-nums">
                 {loading ? "—" : attentionClaims}
               </span>
             </div>
-            <div className="flex items-center justify-between rounded-xl border border-[#E3E8EF] bg-[#F5F7FA]/60 px-3.5 py-2.5">
+            <div className="flex items-center justify-between rounded-xl border border-[#E2EAF3] bg-[#F5F9FE] px-3.5 py-2.5">
               <VerificationStatusPill kind="missing" label="Incomplete Claims" />
-              <span className="text-base font-bold text-[#17243A] tabular-nums">
+              <span className="text-base font-bold text-[#172B4D] tabular-nums">
                 {loading ? "—" : incompleteClaims}
               </span>
             </div>
-            <div className="flex items-center justify-between rounded-xl border border-[#E3E8EF] bg-[#F5F7FA]/60 px-3.5 py-2.5">
+            <div className="flex items-center justify-between rounded-xl border border-[#E2EAF3] bg-[#F5F9FE] px-3.5 py-2.5">
               <VerificationStatusPill kind="missing" label="Missing Evidence Gaps" />
-              <span className="text-base font-bold text-[#17243A] tabular-nums">
+              <span className="text-base font-bold text-[#172B4D] tabular-nums">
                 {loading ? "—" : totalMissingEvidence}
               </span>
             </div>
@@ -481,63 +444,234 @@ export function DashboardPage() {
         </Card>
       </div>
 
-      {/* Main Split: Recent Transactions + Attention Queue & Quick Actions */}
-      <div className="grid gap-6 lg:grid-cols-[1.45fr_1fr]">
-        <Card className="flex flex-col">
-          <CardHeader className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <CardTitle>{t("dashboard.recentActivity")}</CardTitle>
-              <CardDescription>Latest supplier payment claim cases and status</CardDescription>
-            </div>
-            <Link
-              to="/transactions"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB] hover:underline"
-            >
-              <span>All transactions</span>
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
-          </CardHeader>
-          <CardContent className="flex-1">
-            {loading ? (
-              <div className="space-y-3">
-                <Skeleton className="h-10 w-full rounded-xl" />
-                <Skeleton className="h-12 w-full rounded-xl" />
-                <Skeleton className="h-12 w-full rounded-xl" />
-              </div>
-            ) : loadError ? (
-              <AlertBanner tone="error" title="Could not load recent transactions" description={loadError} />
-            ) : (
-              <DataTable
-                caption="Recent payment claim transactions"
-                columns={RECENT_COLUMNS}
-                rows={analytics?.recent_transactions ?? []}
-                rowKey={(row) => row.id}
-                emptyState={
-                  <EmptyState
-                    icon={FolderKanban}
-                    compact
-                    title="No transaction cases recorded yet"
-                    description="Create your first payment claim case with PO, invoice, and buyer details to start building traceable evidence."
-                    action={
-                      canWrite ? (
-                        <Link
-                          to="/transactions/new"
-                          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#2563EB] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#1D4ED8]"
-                        >
-                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Create Transaction</span>
-                        </Link>
-                      ) : undefined
-                    }
-                  />
-                }
-              />
-            )}
-          </CardContent>
-        </Card>
+      {/* Financial Exposure, Evidence Completeness & Follow-up Strip */}
+      <section
+        aria-label="Financial exposure and payment follow-up metrics"
+        className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+      >
+        <div className="rounded-2xl border border-[#E2EAF3] bg-white p-4 shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
+              Total Claim Value
+            </p>
+            <IndianRupee className="h-4 w-4 text-[#2563EB]" aria-hidden="true" />
+          </div>
+          <p className="mt-2 text-lg font-extrabold text-[#172B4D] tabular-nums">
+            {loading
+              ? "—"
+              : analytics?.claimed_value_by_currency &&
+                  analytics.claimed_value_by_currency.length > 0
+                ? analytics.claimed_value_by_currency
+                    .map((item) => formatCurrency(item.total_amount, item.currency))
+                    .join(" · ")
+                : formatCurrency(0, "INR")}
+          </p>
+          <p className="mt-1 text-xs text-[#64748B]">
+            {loading
+              ? "Aggregating ledger…"
+              : `${activeCount + draftCount} open & draft claim(s)`}
+          </p>
+        </div>
 
-        <div className="space-y-6">
+        <div className="rounded-2xl border border-[#E2EAF3] bg-white p-4 shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
+              Overdue Claim Exposure
+            </p>
+            <AlertTriangle
+              className={`h-4 w-4 ${
+                (analytics?.overdue_claimed_amount_by_currency?.length ?? 0) > 0
+                  ? "text-[#DC2626]"
+                  : "text-[#0F9F9A]"
+              }`}
+              aria-hidden="true"
+            />
+          </div>
+          <p className="mt-2 text-lg font-extrabold text-[#172B4D] tabular-nums">
+            {loading
+              ? "—"
+              : analytics?.overdue_claimed_amount_by_currency &&
+                  analytics.overdue_claimed_amount_by_currency.length > 0
+                ? analytics.overdue_claimed_amount_by_currency
+                    .map((item) => formatCurrency(item.total_amount, item.currency))
+                    .join(" · ")
+                : formatCurrency(0, "INR")}
+          </p>
+          <p className="mt-1 text-xs text-[#64748B]">
+            {loading
+              ? "Checking payment due dates…"
+              : analytics?.overdue_claimed_amount_by_currency &&
+                  analytics.overdue_claimed_amount_by_currency.length > 0
+                ? `${analytics.overdue_claimed_amount_by_currency.reduce((sum, item) => sum + item.transaction_count, 0)} claim(s) past due date`
+                : "No claims past payment due date"}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-[#E2EAF3] bg-white p-4 shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
+              Core Evidence Completeness
+            </p>
+            <ShieldCheck className="h-4 w-4 text-[#0F9F9A]" aria-hidden="true" />
+          </div>
+          <p className="mt-2 text-lg font-extrabold text-[#172B4D] tabular-nums">
+            {loading ? "—" : `${Math.round(analytics?.evidence_completeness_pct ?? 0)}%`}
+          </p>
+          <p className="mt-1 text-xs text-[#64748B]">
+            PO, Tax Invoice, Delivery Challan &amp; GRN coverage
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-[#E2EAF3] bg-white p-4 shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
+              Payment Follow-ups
+            </p>
+            <CalendarClock
+              className={`h-4 w-4 ${
+                (analytics?.overdue_followups_count ?? 0) > 0
+                  ? "text-[#DC2626]"
+                  : "text-[#2563EB]"
+              }`}
+              aria-hidden="true"
+            />
+          </div>
+          <p className="mt-2 text-lg font-extrabold text-[#172B4D] tabular-nums">
+            {loading ? "—" : `${analytics?.pending_followups_count ?? 0} Pending`}
+          </p>
+          <p className="mt-1 text-xs text-[#64748B]">
+            {loading
+              ? "Loading reminders…"
+              : (analytics?.overdue_followups_count ?? 0) > 0
+                ? `${analytics?.overdue_followups_count} overdue reminder(s)`
+                : "No overdue follow-up reminders"}
+          </p>
+        </div>
+      </section>
+
+      {/* Discrepancy Categories & Payment Blockers Insights */}
+      {!loading && riskRadar && (riskRadar.category_breakdown.length > 0 || riskRadar.payment_delay_blockers.length > 0) ? (
+        <section
+          aria-label="Discrepancy categories and payment blockers"
+          className="grid gap-6 lg:grid-cols-2"
+        >
           <Card>
+            <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <CardTitle>Top Discrepancy &amp; Risk Categories</CardTitle>
+                <CardDescription>
+                  Observed across open claims by deterministic verification &amp; completeness rules
+                </CardDescription>
+              </div>
+              <Link
+                to="/verification?tab=radar"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB] hover:underline"
+              >
+                <span>Open Risk Radar</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            </CardHeader>
+            <CardContent className="space-y-2.5">
+              {riskRadar.category_breakdown.slice(0, 5).map((cat) => (
+                <div
+                  key={cat.category}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-[#E2EAF3] bg-[#F5F9FE]/70 px-3.5 py-2.5 text-xs"
+                >
+                  <div className="min-w-0">
+                    <p className="font-bold text-[#172B4D] truncate">{cat.label}</p>
+                    <p className="text-[11px] text-[#64748B]">
+                      {cat.affected_transactions_count} affected claim(s)
+                    </p>
+                  </div>
+                  <Badge
+                    tone={
+                      cat.highest_severity === "critical" || cat.highest_severity === "high"
+                        ? "red"
+                        : cat.highest_severity === "medium"
+                          ? "amber"
+                          : "blue"
+                    }
+                  >
+                    {cat.issue_count} signal{cat.issue_count === 1 ? "" : "s"}
+                  </Badge>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <CardTitle>Payment Delay Intelligence</CardTitle>
+                <CardDescription>
+                  Claims with documented evidence gaps, discrepancies, or overdue dates
+                </CardDescription>
+              </div>
+              <Link
+                to="/verification?tab=radar"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB] hover:underline"
+              >
+                <span>View All Blockers</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            </CardHeader>
+            <CardContent className="space-y-2.5">
+              {riskRadar.payment_delay_blockers.length === 0 ? (
+                <AlertBanner
+                  tone="success"
+                  title="No active payment blockers detected"
+                  description="Open claims show no overdue due dates or unresolved evidence blockers."
+                />
+              ) : (
+                riskRadar.payment_delay_blockers.slice(0, 4).map((b) => (
+                  <div
+                    key={b.transaction_id}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-[#E2EAF3] bg-[#F5F9FE]/70 px-3.5 py-2.5 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono font-bold text-[#172B4D]">
+                          {b.transaction_code}
+                        </span>
+                        <span className="font-semibold text-[#172B4D] truncate">
+                          {b.buyer_name}
+                        </span>
+                        {b.days_past_due > 0 ? (
+                          <Badge tone="red">{b.days_past_due}d past due</Badge>
+                        ) : null}
+                      </div>
+                      <p className="mt-0.5 truncate text-[11px] text-[#64748B]">
+                        {b.blocker_reasons[0]}
+                      </p>
+                    </div>
+                    <Link
+                      to={b.target_url}
+                      className="shrink-0 font-semibold text-[#2563EB] hover:underline"
+                    >
+                      Resolve →
+                    </Link>
+                  </div>
+                ))
+              )}
+            </CardContent>
+          </Card>
+        </section>
+      ) : null}
+
+      {/* Recent Transactions Full-Width Section */}
+      <RecentTransactionsCard
+        title={t("dashboard.recentActivity")}
+        transactions={analytics?.recent_transactions ?? []}
+        readinessItems={readinessItems}
+        loading={loading}
+        error={loadError}
+        canWrite={canWrite}
+        onRetry={() => void loadDashboard(true)}
+      />
+
+      {/* Attention Queue & Quick Actions */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card className="h-full">
             <CardHeader>
               <CardTitle>{t("dashboard.attentionQueue")}</CardTitle>
               <CardDescription>Claims awaiting verification, evidence, or profile details</CardDescription>
@@ -610,7 +744,7 @@ export function DashboardPage() {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="h-full">
             <CardHeader>
               <CardTitle>{t("dashboard.quickActions")}</CardTitle>
               <CardDescription>Navigate directly to core PRAMAAN workflows</CardDescription>
@@ -690,7 +824,6 @@ export function DashboardPage() {
               ))}
             </CardContent>
           </Card>
-        </div>
       </div>
     </div>
   );

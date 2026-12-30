@@ -37,24 +37,28 @@ export function TransactionOverviewCard({
         ) : null}
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 text-[11px]">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5 text-[11px]">
         <div>
-          <span className="block text-[#667085]">Transaction ID</span>
+          <span className="block text-[#64748B]">Transaction ID</span>
           <strong className="font-mono text-[#2563EB]">{snapshot.transaction_code}</strong>
         </div>
         <div>
-          <span className="block text-[#667085]">Supplier</span>
-          <strong className="text-[#17243A]">{snapshot.supplier_name}</strong>
+          <span className="block text-[#64748B]">Supplier</span>
+          <strong className="text-[#172B4D] break-words">{snapshot.supplier_name}</strong>
         </div>
         <div>
-          <span className="block text-[#667085]">Claimed Amount</span>
-          <strong className="text-[#17243A] tabular-nums">
+          <span className="block text-[#64748B]">Buyer</span>
+          <strong className="text-[#172B4D] break-words">{snapshot.buyer_name}</strong>
+        </div>
+        <div>
+          <span className="block text-[#64748B]">Claimed Amount</span>
+          <strong className="text-[#172B4D] tabular-nums">
             {formatCurrency(snapshot.claimed_amount, snapshot.currency)}
           </strong>
         </div>
         <div>
-          <span className="block text-[#667085]">Available Docs</span>
-          <strong className="text-[#17243A] tabular-nums">
+          <span className="block text-[#64748B]">Available Docs</span>
+          <strong className="text-[#172B4D] tabular-nums">
             {snapshot.documents_count} uploaded
           </strong>
         </div>

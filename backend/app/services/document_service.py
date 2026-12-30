@@ -1,17 +1,21 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
 import math
 from pathlib import Path
+import re
 
 from fastapi import HTTPException, UploadFile, status
-from sqlalchemy import desc, func, or_, select
+from sqlalchemy import String, cast, desc, exists, func, or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import get_settings
 from app.models.document import Document, DocumentActivity, DocumentVersion
+from app.models.extraction import DocumentExtractionRun, ExtractedField, ExtractedLineItem
 from app.models.transaction import Transaction, TransactionActivity
+from app.models.verification import VerificationRun
 from app.schemas.document import (
     DOCUMENT_CATEGORY_LABELS,
     DocumentActivityPublic,
@@ -20,6 +24,7 @@ from app.schemas.document import (
     DocumentDeleteResponse,
     DocumentDetailResponse,
     DocumentListResponse,
+    DocumentQualityAssessment,
     DocumentSummary,
     DocumentVersionPublic,
 )
@@ -84,7 +89,154 @@ def _get_active_business_document(
     return doc
 
 
-def _to_summary(doc: Document) -> DocumentSummary:
+def _build_quality_assessments(
+    db: Session,
+    business_id: str,
+    docs: list[Document],
+) -> dict[str, DocumentQualityAssessment]:
+    """Compute evidence quality assessments in two batched queries without claiming invalidity without proof."""
+    if not docs:
+        return {}
+
+    conf_threshold = get_settings().extraction_low_confidence_threshold
+    latest_run_by_doc_id: dict[str, object] = {}
+    run_ids: list[str] = []
+    hashes: set[str] = set()
+    for d in docs:
+        hashes.add(d.sha256_hash)
+        lr = next(
+            (r for r in d.extraction_runs if r.version_number == d.current_version_number),
+            None,
+        )
+        if lr is not None:
+            latest_run_by_doc_id[d.id] = lr
+            run_ids.append(lr.id)
+
+    low_conf_counts: dict[str, int] = {}
+    if run_ids:
+        field_rows = db.execute(
+            select(
+                ExtractedField.extraction_run_id,
+                ExtractedField.confidence,
+                ExtractedField.review_status,
+                ExtractedField.extracted_value,
+                ExtractedField.corrected_value,
+            ).where(ExtractedField.extraction_run_id.in_(run_ids))
+        ).all()
+        for rid, conf, rev_st, ext_val, corr_val in field_rows:
+            effective = corr_val if corr_val is not None else ext_val
+            is_uncertain = rev_st == "rejected" or (
+                rev_st == "pending"
+                and effective is not None
+                and (conf is None or float(conf) < conf_threshold)
+            )
+            if is_uncertain:
+                s_rid = str(rid)
+                low_conf_counts[s_rid] = low_conf_counts.get(s_rid, 0) + 1
+
+    # Detect cross-transaction duplicate file hashes within the same workspace
+    dup_by_hash: dict[str, list[tuple[str, str]]] = {}
+    if hashes:
+        hash_rows = db.execute(
+            select(Document.sha256_hash, Document.transaction_id, Transaction.transaction_code)
+            .join(Transaction, Document.transaction_id == Transaction.id)
+            .where(
+                Document.business_id == business_id,
+                Document.deleted_at.is_(None),
+                Document.sha256_hash.in_(list(hashes)),
+            )
+        ).all()
+        for sha, tid, tcode in hash_rows:
+            dup_by_hash.setdefault(str(sha), []).append((str(tid), str(tcode)))
+
+    assessments: dict[str, DocumentQualityAssessment] = {}
+    for d in docs:
+        lr = latest_run_by_doc_id.get(d.id)
+        other_txns = [
+            tcode
+            for tid, tcode in dup_by_hash.get(d.sha256_hash, [])
+            if tid != d.transaction_id
+        ]
+        is_dup_other = len(other_txns) > 0
+        dup_code = other_txns[0] if other_txns else None
+
+        reasons: list[str] = []
+        if is_dup_other and dup_code:
+            reasons.append(f"Identical file hash also attached to {dup_code}.")
+
+        if lr is None or getattr(lr, "processing_status", None) in {"pending", "processing"}:
+            reasons.append("AI extraction has not completed yet.")
+            assessments[d.id] = DocumentQualityAssessment(
+                grade="pending",
+                reasons=reasons,
+                duplicate_in_other_transaction=is_dup_other,
+                duplicate_transaction_code=dup_code,
+            )
+            continue
+
+        proc_status = getattr(lr, "processing_status", None)
+        if proc_status == "failed":
+            err_msg = getattr(lr, "error_message", None)
+            reasons.append(err_msg or "Text or structured field extraction failed.")
+            assessments[d.id] = DocumentQualityAssessment(
+                grade="failed",
+                reasons=reasons,
+                duplicate_in_other_transaction=is_dup_other,
+                duplicate_transaction_code=dup_code,
+                reupload_recommended=True,
+            )
+            continue
+
+        missing_list = list(getattr(lr, "missing_fields_json", None) or [])
+        missing_count = len(missing_list)
+        low_conf_count = low_conf_counts.get(lr.id, 0)
+        overall_conf = getattr(lr, "overall_confidence", None)
+        ext_method = (getattr(lr, "extraction_method", None) or "").lower()
+        ocr_used = bool(getattr(lr, "ocr_used", False)) or ("ocr" in ext_method)
+
+        if missing_count > 0:
+            reasons.append(f"{missing_count} expected key field(s) missing.")
+        if low_conf_count > 0:
+            reasons.append(f"{low_conf_count} extracted field(s) have low confidence.")
+        if overall_conf is not None and float(overall_conf) < 0.70:
+            reasons.append(
+                f"Overall extraction confidence is {round(float(overall_conf) * 100)}%."
+            )
+
+        reupload_rec = (
+            (overall_conf is not None and float(overall_conf) < 0.65)
+            or (ocr_used and missing_count >= 3 and low_conf_count >= 2)
+        )
+        if reupload_rec:
+            reasons.append("Consider uploading a clearer scan or original digital PDF.")
+
+        if reupload_rec:
+            grade = "low_quality"
+        elif missing_count > 0 or low_conf_count > 0 or is_dup_other:
+            grade = "needs_review"
+        else:
+            reasons.append("Clear text extraction with no missing key fields.")
+            grade = "good"
+
+        assessments[d.id] = DocumentQualityAssessment(
+            grade=grade,  # type: ignore[arg-type]
+            reasons=reasons,
+            missing_mandatory_count=missing_count,
+            low_confidence_count=low_conf_count,
+            duplicate_in_other_transaction=is_dup_other,
+            duplicate_transaction_code=dup_code,
+            reupload_recommended=reupload_rec,
+        )
+
+    return assessments
+
+
+def _to_summary(
+    doc: Document,
+    *,
+    verification_status: str | None = None,
+    quality_assessment: DocumentQualityAssessment | None = None,
+) -> DocumentSummary:
     txn = doc.transaction
     uploader_name = doc.uploaded_by.full_name if doc.uploaded_by is not None else None
     if uploader_name is None and doc.versions:
@@ -113,13 +265,24 @@ def _to_summary(doc: Document) -> DocumentSummary:
         latest_extraction_status=latest_run.processing_status if latest_run is not None else None,
         latest_extraction_review_status=latest_run.review_status if latest_run is not None else None,
         latest_extraction_confidence=latest_run.overall_confidence if latest_run is not None else None,
+        verification_status=verification_status,
+        quality_assessment=quality_assessment,
         created_at=doc.created_at,
         updated_at=doc.updated_at,
     )
 
 
-def _to_detail(doc: Document) -> DocumentDetailResponse:
-    summary = _to_summary(doc)
+def _to_detail(
+    doc: Document,
+    *,
+    verification_status: str | None = None,
+    quality_assessment: DocumentQualityAssessment | None = None,
+) -> DocumentDetailResponse:
+    summary = _to_summary(
+        doc,
+        verification_status=verification_status,
+        quality_assessment=quality_assessment,
+    )
     return DocumentDetailResponse(
         **summary.model_dump(),
         versions=[DocumentVersionPublic.model_validate(v) for v in doc.versions],
@@ -301,6 +464,27 @@ def list_transaction_documents(
     )
 
 
+def _latest_verification_status_by_txn(
+    db: Session,
+    business_id: str,
+    txn_ids: list[str] | None = None,
+) -> dict[str, str]:
+    stmt = select(VerificationRun.transaction_id, VerificationRun.overall_status).where(
+        VerificationRun.business_id == business_id
+    )
+    if txn_ids is not None:
+        if not txn_ids:
+            return {}
+        stmt = stmt.where(VerificationRun.transaction_id.in_(txn_ids))
+    rows = db.execute(stmt.order_by(desc(VerificationRun.created_at))).all()
+    latest: dict[str, str] = {}
+    for tid, vstatus in rows:
+        s_tid = str(tid)
+        if s_tid not in latest:
+            latest[s_tid] = str(vstatus)
+    return latest
+
+
 def list_business_documents(
     db: Session,
     ctx: SessionContext,
@@ -308,10 +492,12 @@ def list_business_documents(
     transaction_id: str | None = None,
     category: DocumentCategory | None = None,
     search: str | None = None,
+    verification_status: str | None = None,
+    quality_grade: str | None = None,
     page: int = 1,
     page_size: int = 20,
 ) -> DocumentListResponse:
-    """List active documents scoped strictly to the authenticated business workspace."""
+    """List active documents scoped strictly to the authenticated business workspace with intelligent search & filters."""
     business_id = ctx.business.id
     filters = [
         Document.business_id == business_id,
@@ -325,41 +511,132 @@ def list_business_documents(
     need_txn_join = False
     if search and search.strip():
         need_txn_join = True
-        term = f"%{search.strip()}%"
-        filters.append(
-            or_(
-                Document.title.ilike(term),
-                Document.original_filename.ilike(term),
-                Transaction.transaction_code.ilike(term),
-                Transaction.title.ilike(term),
-                Transaction.buyer_name.ilike(term),
-                Transaction.po_number.ilike(term),
-                Transaction.invoice_number.ilike(term),
+        raw_search = search.strip()
+        term = f"%{raw_search}%"
+
+        extracted_field_match = exists(
+            select(ExtractedField.id)
+            .join(
+                DocumentExtractionRun,
+                ExtractedField.extraction_run_id == DocumentExtractionRun.id,
+            )
+            .where(
+                DocumentExtractionRun.document_id == Document.id,
+                DocumentExtractionRun.version_number == Document.current_version_number,
+                DocumentExtractionRun.processing_status == "completed",
+                or_(
+                    ExtractedField.extracted_value.ilike(term),
+                    ExtractedField.corrected_value.ilike(term),
+                ),
+            )
+        )
+        extracted_line_match = exists(
+            select(ExtractedLineItem.id)
+            .join(
+                DocumentExtractionRun,
+                ExtractedLineItem.extraction_run_id == DocumentExtractionRun.id,
+            )
+            .where(
+                DocumentExtractionRun.document_id == Document.id,
+                DocumentExtractionRun.version_number == Document.current_version_number,
+                DocumentExtractionRun.processing_status == "completed",
+                or_(
+                    ExtractedLineItem.product_code.ilike(term),
+                    ExtractedLineItem.description.ilike(term),
+                ),
             )
         )
 
-    count_stmt = select(func.count(Document.id))
+        search_clauses = [
+            Document.title.ilike(term),
+            Document.original_filename.ilike(term),
+            Transaction.transaction_code.ilike(term),
+            Transaction.title.ilike(term),
+            Transaction.buyer_name.ilike(term),
+            Transaction.buyer_gstin.ilike(term),
+            Transaction.po_number.ilike(term),
+            Transaction.invoice_number.ilike(term),
+            extracted_field_match,
+            extracted_line_match,
+        ]
+
+        numeric_candidate = re.sub(r"[₹$€£,\s]", "", raw_search)
+        if re.fullmatch(r"\d+(?:\.\d{1,2})?", numeric_candidate):
+            try:
+                num_val = Decimal(numeric_candidate)
+                search_clauses.append(Transaction.claimed_amount == num_val)
+            except InvalidOperation:
+                pass
+            search_clauses.append(cast(Transaction.claimed_amount, String).ilike(f"%{numeric_candidate}%"))
+
+        filters.append(or_(*search_clauses))
+
     list_stmt = select(Document).options(
         selectinload(Document.transaction),
         selectinload(Document.uploaded_by),
         selectinload(Document.extraction_runs),
     )
     if need_txn_join:
-        count_stmt = count_stmt.join(Transaction, Document.transaction_id == Transaction.id)
         list_stmt = list_stmt.join(Transaction, Document.transaction_id == Transaction.id)
 
-    total = db.scalar(count_stmt.where(*filters)) or 0
-    total_pages = max(1, math.ceil(total / page_size)) if total > 0 else 1
+    ver_filter = verification_status.strip().lower() if verification_status else None
+    qual_filter = quality_grade.strip().lower() if quality_grade else None
 
-    rows = db.scalars(
-        list_stmt.where(*filters)
-        .order_by(desc(Document.updated_at), desc(Document.created_at))
-        .offset((page - 1) * page_size)
-        .limit(page_size)
-    ).all()
+    if ver_filter or qual_filter:
+        all_rows = list(
+            db.scalars(
+                list_stmt.where(*filters).order_by(desc(Document.updated_at), desc(Document.created_at))
+            ).all()
+        )
+        ver_by_txn = _latest_verification_status_by_txn(
+            db,
+            business_id,
+            list({r.transaction_id for r in all_rows}),
+        )
+        assessments = _build_quality_assessments(db, business_id, all_rows)
+        filtered_rows: list[Document] = []
+        for row in all_rows:
+            row_ver = ver_by_txn.get(row.transaction_id) or "unverified"
+            if ver_filter and row_ver != ver_filter:
+                continue
+            qa = assessments.get(row.id)
+            if qual_filter and (qa is None or qa.grade != qual_filter):
+                continue
+            filtered_rows.append(row)
+
+        total = len(filtered_rows)
+        total_pages = max(1, math.ceil(total / page_size)) if total > 0 else 1
+        paged_rows = filtered_rows[(page - 1) * page_size : page * page_size]
+    else:
+        count_stmt = select(func.count(Document.id))
+        if need_txn_join:
+            count_stmt = count_stmt.join(Transaction, Document.transaction_id == Transaction.id)
+        total = db.scalar(count_stmt.where(*filters)) or 0
+        total_pages = max(1, math.ceil(total / page_size)) if total > 0 else 1
+        paged_rows = list(
+            db.scalars(
+                list_stmt.where(*filters)
+                .order_by(desc(Document.updated_at), desc(Document.created_at))
+                .offset((page - 1) * page_size)
+                .limit(page_size)
+            ).all()
+        )
+        assessments = _build_quality_assessments(db, business_id, paged_rows)
+        ver_by_txn = _latest_verification_status_by_txn(
+            db,
+            business_id,
+            list({r.transaction_id for r in paged_rows}),
+        )
 
     return DocumentListResponse(
-        items=[_to_summary(row) for row in rows],
+        items=[
+            _to_summary(
+                row,
+                verification_status=ver_by_txn.get(row.transaction_id),
+                quality_assessment=assessments.get(row.id),
+            )
+            for row in paged_rows
+        ],
         total=int(total),
         page=page,
         page_size=page_size,
@@ -376,7 +653,13 @@ def get_document_detail(
 ) -> DocumentDetailResponse:
     """Return metadata, version history, and activity log for one active document."""
     doc = _get_active_business_document(db, ctx.business.id, document_id)
-    return _to_detail(doc)
+    assessments = _build_quality_assessments(db, ctx.business.id, [doc])
+    ver_by_txn = _latest_verification_status_by_txn(db, ctx.business.id, [doc.transaction_id])
+    return _to_detail(
+        doc,
+        verification_status=ver_by_txn.get(doc.transaction_id),
+        quality_assessment=assessments.get(doc.id),
+    )
 
 
 def get_document_content_file(

@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, Clock, FileWarning, Sparkles } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, FileWarning, HelpCircle } from "lucide-react";
 
 export type VerificationStatusKind =
   | "verified"
@@ -33,7 +33,7 @@ const STATUS_CONFIG: Record<
     label: "Needs Review",
     classes: "border-[#60A5FA]/40 bg-[#EFF6FF] text-[#2563EB]",
     dot: "bg-[#2563EB]",
-    Icon: Sparkles,
+    Icon: HelpCircle,
   },
   pending: {
     label: "Awaiting Input",

@@ -3,6 +3,8 @@ import {
   ArrowLeft,
   Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Download,
   Edit3,
@@ -12,7 +14,9 @@ import {
   FileText,
   History,
   Info,
+  Maximize2,
   RefreshCw,
+  Scan,
   X,
   XCircle,
   ZoomIn,
@@ -57,6 +61,10 @@ import type {
 } from "@/types/api";
 
 type WorkspaceTab = "fields" | "line_items" | "raw_text" | "activity";
+type ViewerZoomMode = "fit_width" | "fit_page" | "custom";
+type MobilePaneMode = "both" | "document" | "fields";
+
+const ZOOM_STEPS = [50, 75, 100, 125, 150, 175, 200] as const;
 
 const FIELD_GROUP_LABELS: Record<string, string> = {
   header: "Document & References",
@@ -125,7 +133,9 @@ export function ExtractionReviewPage() {
   const [activePage, setActivePage] = useState<number>(
     Number.isFinite(requestedPageParam) && requestedPageParam >= 1 ? requestedPageParam : 1,
   );
-  const [zoomed, setZoomed] = useState(false);
+  const [zoomMode, setZoomMode] = useState<ViewerZoomMode>("fit_width");
+  const [zoomPercent, setZoomPercent] = useState<number>(100);
+  const [mobilePane, setMobilePane] = useState<MobilePaneMode>("both");
 
   useEffect(() => {
     if (Number.isFinite(requestedPageParam) && requestedPageParam >= 1) {
@@ -135,6 +145,12 @@ export function ExtractionReviewPage() {
       setActiveTab("fields");
     }
   }, [requestedPageParam, highlightedFieldKey]);
+
+  useEffect(() => {
+    const count = run?.page_count;
+    if (!count || count < 1) return;
+    setActivePage((prev) => Math.min(Math.max(1, prev), count));
+  }, [run?.page_count]);
 
   useEffect(() => {
     if (!highlightedFieldKey || !run) return;
@@ -411,11 +427,45 @@ export function ExtractionReviewPage() {
   const baseContentUrl = getDocumentContentUrl(doc.id, {
     version: inspectedVersion,
   });
-  const pdfViewerUrl = `${baseContentUrl}#page=${activePage}`;
+  const pageCount = Math.max(1, run?.page_count ?? 1);
+  const clampedPage = Math.min(Math.max(1, activePage), pageCount);
+  const pdfOpenParams =
+    zoomMode === "custom"
+      ? `page=${clampedPage}&zoom=${zoomPercent}&toolbar=0&navpanes=0`
+      : zoomMode === "fit_page"
+        ? `page=${clampedPage}&view=Fit&toolbar=0&navpanes=0`
+        : `page=${clampedPage}&view=FitH&toolbar=0&navpanes=0`;
+  const pdfViewerUrl = `${baseContentUrl}#${pdfOpenParams}`;
   const downloadUrl = getDocumentContentUrl(doc.id, {
     download: true,
     version: inspectedVersion,
   });
+
+  const handleZoomOut = () => {
+    const base = zoomMode === "custom" ? zoomPercent : 100;
+    const prevStep = [...ZOOM_STEPS].reverse().find((step) => step < base);
+    if (prevStep !== undefined) {
+      setZoomMode("custom");
+      setZoomPercent(prevStep);
+    }
+  };
+
+  const handleZoomIn = () => {
+    const base = zoomMode === "custom" ? zoomPercent : 100;
+    const nextStep = ZOOM_STEPS.find((step) => step > base);
+    if (nextStep !== undefined) {
+      setZoomMode("custom");
+      setZoomPercent(nextStep);
+    }
+  };
+
+  const handleSelectPage = (nextPage: number) => {
+    const target = Math.min(Math.max(1, nextPage), pageCount);
+    setActivePage(target);
+    if (mobilePane === "fields") {
+      setMobilePane("both");
+    }
+  };
 
   const handleSelectRun = async (runId: string) => {
     if (!runId) {
@@ -435,20 +485,23 @@ export function ExtractionReviewPage() {
   };
 
   const isCompletedRun = run?.processing_status === "completed";
-  const pageCount = run?.page_count ?? 1;
+  const isPdf = inspectedMimeType === "application/pdf";
+  const isImage = inspectedMimeType.startsWith("image/");
+  const canZoomOut = zoomMode !== "custom" || zoomPercent > ZOOM_STEPS[0];
+  const canZoomIn = zoomMode !== "custom" || zoomPercent < 200;
 
   return (
     <div className="space-y-5">
       {/* Header Toolbar */}
-      <div className="rounded-2xl border border-[#E3E8EF] bg-white p-4 sm:p-5 pramaan-evidence-grid shadow-[0_1px_3px_rgba(20,43,85,0.04)]">
+      <div className="rounded-2xl border border-[#E2EAF3] bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0 space-y-2">
-            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#667085]">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#64748B]">
               <Link to={`/transactions/${doc.transaction_id}`} className="text-[#2563EB] hover:underline">
                 {doc.transaction_code}
               </Link>
               <span>/</span>
-              <Link to="/documents" className="hover:text-[#17243A] hover:underline">
+              <Link to="/documents" className="hover:text-[#172B4D] hover:underline">
                 Documents
               </Link>
               <span>/</span>
@@ -456,7 +509,7 @@ export function ExtractionReviewPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="truncate text-lg sm:text-xl font-extrabold text-[#17243A]">
+              <h1 className="truncate text-lg sm:text-xl font-extrabold text-[#172B4D]">
                 {doc.title}
               </h1>
               <DocumentCategoryBadge category={doc.category} />
@@ -468,21 +521,21 @@ export function ExtractionReviewPage() {
               />
             </div>
 
-            <p className="text-xs text-[#667085]">
+            <p className="text-xs text-[#64748B]">
               {inspectedFilename} &middot; {formatFileSize(inspectedFileSize)} &middot;{" "}
               {doc.buyer_name}
               {run?.extraction_method ? ` · ${methodLabel(run.extraction_method)}` : ""}
             </p>
             {runHistory.length > 0 ? (
               <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
-                <label htmlFor="extraction-run-select" className="font-semibold text-[#667085]">
+                <label htmlFor="extraction-run-select" className="font-semibold text-[#64748B]">
                   Run History:
                 </label>
                 <select
                   id="extraction-run-select"
                   value={run?.id ?? ""}
                   onChange={(e) => void handleSelectRun(e.target.value)}
-                  className="h-7.5 rounded-lg border border-[#E3E8EF] bg-white px-2.5 text-xs font-semibold text-[#17243A]"
+                  className="h-7.5 rounded-lg border border-[#E2EAF3] bg-white px-2.5 text-xs font-semibold text-[#172B4D]"
                 >
                   {!run ? (
                     <option value="">v{doc.current_version_number} (Active · Not extracted yet)</option>
@@ -501,7 +554,7 @@ export function ExtractionReviewPage() {
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <Link
               to={`/readiness/${doc.transaction_id}`}
-              className="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-[#E3E8EF] bg-white px-3 text-xs font-semibold text-[#142B55] hover:bg-[#F5F7FA]"
+              className="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-[#E2EAF3] bg-white px-3 text-xs font-semibold text-[#172B4D] hover:bg-[#EDF5FC]"
             >
               <span>Check Readiness</span>
             </Link>
@@ -571,94 +624,209 @@ export function ExtractionReviewPage() {
         />
       ) : null}
 
-      {/* Split-Screen Review Workspace */}
-      <div className="grid gap-5 lg:grid-cols-12">
+      {/* Mobile / Tablet View Switcher (< lg) */}
+      <div
+        role="group"
+        aria-label="Mobile workspace view switcher"
+        className="grid grid-cols-3 gap-1 rounded-xl border border-[#E2EAF3] bg-white p-1 lg:hidden"
+      >
+        {(
+          [
+            { key: "both", label: "Split View" },
+            { key: "document", label: "Document" },
+            { key: "fields", label: "Extracted Data" },
+          ] as const
+        ).map((opt) => (
+          <button
+            key={opt.key}
+            type="button"
+            aria-pressed={mobilePane === opt.key}
+            onClick={() => setMobilePane(opt.key)}
+            className={`rounded-lg py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+              mobilePane === opt.key
+                ? "bg-[#2563EB] text-white"
+                : "text-[#64748B] hover:bg-[#F5F9FE] hover:text-[#172B4D]"
+            }`}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Synchronized Equal-Height Split-Screen Review Workspace */}
+      <div className="grid gap-5 lg:grid-cols-12 lg:items-stretch">
         {/* Left: Original Document Viewer */}
-        <Card className="lg:col-span-6 lg:sticky lg:top-20 h-fit">
-          <CardHeader className="flex flex-wrap items-center justify-between gap-2 pb-3">
-            <div className="flex items-center gap-2">
-              <FileText className="h-4 w-4 text-[#2563EB]" aria-hidden="true" />
-              <CardTitle className="text-sm">Original Document Viewer</CardTitle>
+        <Card
+          className={`flex flex-col overflow-hidden lg:col-span-7 lg:h-[calc(100dvh-13.5rem)] lg:min-h-[560px] lg:max-h-[880px] ${
+            mobilePane === "fields" ? "hidden lg:flex" : ""
+          }`}
+        >
+          <CardHeader className="shrink-0 flex flex-wrap items-center justify-between gap-2.5 border-b border-[#E2EAF3] bg-white px-4 py-3 sm:px-5">
+            <div className="flex min-w-0 items-center gap-2">
+              <FileText className="h-4 w-4 shrink-0 text-[#2563EB]" aria-hidden="true" />
+              <CardTitle className="truncate text-sm">Original Document Viewer</CardTitle>
+              <Badge tone="neutral" className="hidden sm:inline-flex">
+                {isPdf ? `PDF · ${pageCount}p` : inspectedMimeType.replace("image/", "").toUpperCase()}
+              </Badge>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
-              {inspectedMimeType === "application/pdf" && pageCount > 1 ? (
-                <div className="flex items-center gap-1 rounded-lg border border-[#E2EAF3] bg-[#F5F9FE] px-2 py-1 text-xs">
-                  <span className="text-[#64748B]">Page</span>
-                  {Array.from({ length: Math.min(pageCount, 8) }, (_, idx) => idx + 1).map((p) => (
-                    <button
-                      key={p}
-                      type="button"
-                      onClick={() => setActivePage(p)}
-                      className={`h-5 min-w-5 rounded px-1 font-bold tabular-nums cursor-pointer ${
-                        activePage === p
-                          ? "bg-[#2563EB] text-white"
-                          : "text-[#64748B] hover:bg-white hover:text-[#172B4D]"
-                      }`}
+            <div className="flex flex-wrap items-center gap-2">
+              {isPdf ? (
+                <div
+                  role="group"
+                  aria-label="Document page navigation"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#E2EAF3] bg-[#F5F9FE] p-0.5"
+                >
+                  <button
+                    type="button"
+                    aria-label="Previous page"
+                    title="Previous page"
+                    disabled={clampedPage <= 1}
+                    onClick={() => handleSelectPage(clampedPage - 1)}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[#172B4D] transition-colors hover:bg-white disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  {pageCount > 1 ? (
+                    <select
+                      aria-label="Select document page"
+                      title="Jump to page"
+                      value={clampedPage}
+                      onChange={(e) => handleSelectPage(Number(e.target.value))}
+                      className="h-7 rounded-md bg-white px-1.5 text-xs font-semibold text-[#172B4D] border border-[#E2EAF3] tabular-nums"
                     >
-                      {p}
-                    </button>
-                  ))}
+                      {Array.from({ length: pageCount }, (_, idx) => idx + 1).map((p) => (
+                        <option key={p} value={p}>
+                          Page {p} / {pageCount}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <span className="px-2 text-xs font-semibold text-[#64748B] tabular-nums">
+                      Page 1 / 1
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    aria-label="Next page"
+                    title="Next page"
+                    disabled={clampedPage >= pageCount}
+                    onClick={() => handleSelectPage(clampedPage + 1)}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[#172B4D] transition-colors hover:bg-white disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
                 </div>
               ) : null}
 
-              {inspectedMimeType.startsWith("image/") ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setZoomed((prev) => !prev)}
+              {(isPdf || isImage) ? (
+                <div
+                  role="group"
+                  aria-label="Document zoom controls"
+                  className="inline-flex items-center gap-0.5 rounded-lg border border-[#E2EAF3] bg-[#F5F9FE] p-0.5"
                 >
-                  {zoomed ? (
-                    <>
-                      <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Fit</span>
-                    </>
-                  ) : (
-                    <>
-                      <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Zoom</span>
-                    </>
-                  )}
-                </Button>
+                  <button
+                    type="button"
+                    aria-label="Zoom out"
+                    title="Zoom out"
+                    disabled={!canZoomOut}
+                    onClick={handleZoomOut}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[#172B4D] transition-colors hover:bg-white disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Fit document width"
+                    title="Fit document width"
+                    aria-pressed={zoomMode === "fit_width"}
+                    onClick={() => {
+                      setZoomMode("fit_width");
+                      setZoomPercent(100);
+                    }}
+                    className={`inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-semibold tabular-nums transition-colors cursor-pointer ${
+                      zoomMode === "fit_width"
+                        ? "bg-white text-[#2563EB] shadow-2xs"
+                        : "text-[#64748B] hover:bg-white hover:text-[#172B4D]"
+                    }`}
+                  >
+                    <Scan className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{zoomMode === "custom" ? `${zoomPercent}%` : "Fit"}</span>
+                  </button>
+                  {isPdf ? (
+                    <button
+                      type="button"
+                      aria-label="Fit entire page"
+                      title="Fit full page in view"
+                      aria-pressed={zoomMode === "fit_page"}
+                      onClick={() => setZoomMode("fit_page")}
+                      className={`inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors cursor-pointer ${
+                        zoomMode === "fit_page"
+                          ? "bg-white text-[#2563EB] shadow-2xs"
+                          : "text-[#64748B] hover:bg-white hover:text-[#172B4D]"
+                      }`}
+                    >
+                      <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    aria-label="Zoom in"
+                    title="Zoom in"
+                    disabled={!canZoomIn}
+                    onClick={handleZoomIn}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[#172B4D] transition-colors hover:bg-white disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
               ) : null}
 
-              <a
-                href={baseContentUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Open original document in new tab"
-                className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E3E8EF] bg-white px-2.5 text-xs font-semibold text-[#17243A] hover:bg-[#F5F7FA]"
-              >
-                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-              </a>
-              <a
-                href={downloadUrl}
-                className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E3E8EF] bg-white px-2.5 text-xs font-semibold text-[#17243A] hover:bg-[#F5F7FA]"
-                aria-label="Download original document"
-              >
-                <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              </a>
+              <div className="inline-flex items-center gap-1">
+                <a
+                  href={baseContentUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Open original document in new tab"
+                  aria-label="Open original document in new tab"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2EAF3] bg-white text-[#172B4D] transition-colors hover:bg-[#EDF5FC] hover:text-[#2563EB]"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                </a>
+                <a
+                  href={downloadUrl}
+                  title="Download original document"
+                  aria-label="Download original document"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2EAF3] bg-white text-[#172B4D] transition-colors hover:bg-[#EDF5FC] hover:text-[#2563EB]"
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                </a>
+              </div>
             </div>
           </CardHeader>
 
-          <CardContent className="pt-0">
-            {inspectedMimeType === "application/pdf" ? (
+          <CardContent className="min-h-0 flex-1 overflow-hidden bg-[#F5F9FE] p-0 sm:p-0">
+            {isPdf ? (
               <iframe
                 key={pdfViewerUrl}
                 src={pdfViewerUrl}
                 title={doc.title}
-                className="h-[46vh] lg:h-[72vh] w-full rounded-xl border border-[#E3E8EF] bg-[#F8FAFC]"
+                className="block h-[54dvh] min-h-[380px] w-full border-0 bg-[#F5F9FE] lg:h-full"
               />
             ) : (
-              <div className="flex h-[72vh] items-center justify-center overflow-auto rounded-xl border border-[#E3E8EF] bg-[#F8FAFC] p-3">
+              <div className="flex h-[54dvh] min-h-[380px] w-full overflow-auto bg-[#F5F9FE] p-4 lg:h-full">
                 <img
                   src={baseContentUrl}
                   alt={doc.title}
+                  style={
+                    zoomMode === "custom"
+                      ? { width: `${zoomPercent}%`, maxWidth: "none" }
+                      : undefined
+                  }
                   className={
-                    zoomed
-                      ? "max-w-none rounded-lg shadow-sm"
-                      : "max-h-full max-w-full rounded-lg object-contain shadow-sm"
+                    zoomMode === "custom"
+                      ? "m-auto h-auto rounded-lg border border-[#E2EAF3] bg-white shadow-xs"
+                      : "m-auto max-h-full max-w-full rounded-lg border border-[#E2EAF3] bg-white object-contain shadow-xs"
                   }
                 />
               </div>
@@ -667,10 +835,18 @@ export function ExtractionReviewPage() {
         </Card>
 
         {/* Right: Structured Extraction & Review Workspace */}
-        <Card className="lg:col-span-6">
-          <CardHeader className="space-y-3 border-b border-[#E3E8EF] pb-3">
+        <Card
+          className={`flex flex-col overflow-hidden lg:col-span-5 lg:h-[calc(100dvh-13.5rem)] lg:min-h-[560px] lg:max-h-[880px] ${
+            mobilePane === "document" ? "hidden lg:flex" : ""
+          }`}
+        >
+          <CardHeader className="shrink-0 space-y-2.5 border-b border-[#E2EAF3] bg-white px-4 py-3 sm:px-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Extraction inspection tabs">
+              <div
+                className="flex flex-wrap items-center gap-1.5"
+                role="tablist"
+                aria-label="Extraction inspection tabs"
+              >
                 {(
                   [
                     { key: "fields", label: "Extracted Fields", count: run?.fields.length ?? 0 },
@@ -687,7 +863,7 @@ export function ExtractionReviewPage() {
                       role="tab"
                       aria-selected={active}
                       onClick={() => setActiveTab(tab.key)}
-                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                         active
                           ? "bg-[#2563EB] text-white"
                           : "bg-[#F5F9FE] text-[#64748B] hover:bg-[#EDF5FC] hover:text-[#172B4D]"
@@ -708,11 +884,11 @@ export function ExtractionReviewPage() {
             </div>
 
             {isCompletedRun ? (
-              <div className="flex items-start gap-2.5 rounded-xl border border-[#168C83]/25 bg-[#168C83]/6 px-3.5 py-2.5 text-xs text-[#17243A]">
-                <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#168C83]" aria-hidden="true" />
-                <div className="space-y-0.5">
-                  <p className="font-semibold">
-                    Every extracted field retains its extraction confidence score and source page reference.
+              <div className="flex items-start gap-2 rounded-lg border border-[#0F9F9A]/25 bg-[#E6F7F6]/60 px-3 py-2 text-xs text-[#172B4D]">
+                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0F9F9A]" aria-hidden="true" />
+                <div className="min-w-0 space-y-0.5">
+                  <p className="font-medium">
+                    Select any page badge below to view the corresponding source page.
                   </p>
                   {run.missing_fields.length > 0 ? (
                     <p className="text-[#B45309]">
@@ -725,7 +901,7 @@ export function ExtractionReviewPage() {
             ) : null}
           </CardHeader>
 
-          <CardContent className="pt-4">
+          <CardContent className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5 pb-6">
             {isExtracting ? (
               <div className="space-y-3 py-6">
                 <div className="flex items-center gap-2.5 text-sm font-semibold text-[#142B55]">
@@ -785,13 +961,13 @@ export function ExtractionReviewPage() {
                 ) : null}
               </div>
             ) : activeTab === "fields" ? (
-              <div className="space-y-5">
+              <div className="space-y-4">
                 {groupedFields.map((group) => (
                   <div key={group.groupKey} className="space-y-2">
-                    <h2 className="text-[11px] font-bold uppercase tracking-wider text-[#667085]">
+                    <h2 className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
                       {group.label}
                     </h2>
-                    <div className="divide-y divide-[#E3E8EF] rounded-xl border border-[#E3E8EF] bg-white">
+                    <div className="divide-y divide-[#E2EAF3] rounded-xl border border-[#E2EAF3] bg-white">
                       {group.fields.map((field) => {
                         const isEditing = editingFieldId === field.id;
                         const isHighlighted = highlightedFieldKey === field.field_key;
@@ -799,76 +975,55 @@ export function ExtractionReviewPage() {
                           field.effective_value !== null &&
                           field.confidence !== null &&
                           field.confidence < 0.75;
+                        const isActivePageRef =
+                          field.source_page !== null && field.source_page === clampedPage;
 
                         return (
                           <div
                             key={field.id}
                             id={`field-${field.field_key}`}
                             data-highlighted={isHighlighted ? "true" : undefined}
-                            className={`p-3.5 space-y-2 transition-colors ${
+                            className={`px-3.5 py-3 space-y-1.5 transition-colors ${
                               isHighlighted
                                 ? "bg-[#EFF6FF]/75 ring-2 ring-inset ring-[#2563EB]"
-                                : ""
+                                : "hover:bg-[#F5F9FE]/60"
                             }`}
                           >
-                            <div className="flex flex-wrap items-start justify-between gap-2">
-                              <div className="min-w-0 flex-1 space-y-1">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <span className="text-xs font-bold text-[#17243A]">
-                                    {field.field_label}
-                                  </span>
-                                  {field.source_page ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => setActivePage(field.source_page ?? 1)}
-                                      className="rounded bg-[#EFF6FF] px-1.5 py-0.5 text-[10px] font-bold text-[#1D4ED8] hover:bg-[#DBEAFE] cursor-pointer"
-                                      title={field.source_snippet ?? undefined}
-                                    >
-                                      Page {field.source_page}
-                                    </button>
-                                  ) : null}
-                                  {field.review_status === "accepted" ? (
-                                    <Badge tone="teal">Accepted</Badge>
-                                  ) : field.review_status === "corrected" ? (
-                                    <Badge tone="blue">Human Corrected</Badge>
-                                  ) : field.review_status === "rejected" ? (
-                                    <Badge tone="red">Rejected</Badge>
-                                  ) : isLowConf ? (
-                                    <Badge tone="amber">
-                                      <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                                      <span>Low Confidence</span>
-                                    </Badge>
-                                  ) : null}
-                                </div>
-
-                                {!isEditing ? (
-                                  <div className="space-y-0.5">
-                                    {field.effective_value !== null ? (
-                                      <p className="text-sm font-semibold text-[#17243A] break-words">
-                                        {field.effective_value}
-                                      </p>
-                                    ) : (
-                                      <p className="text-xs italic text-[#98A2B3]">
-                                        Not present in document (null)
-                                      </p>
-                                    )}
-                                    {field.corrected_value !== null &&
-                                    field.extracted_value !== field.corrected_value ? (
-                                      <p className="text-[11px] text-[#667085]">
-                                        AI original: {field.extracted_value ?? "null"}
-                                      </p>
-                                    ) : null}
-                                    {field.source_snippet ? (
-                                      <p className="truncate text-[11px] text-[#667085]">
-                                        Source: &ldquo;{field.source_snippet}&rdquo;
-                                      </p>
-                                    ) : null}
-                                    {field.review_note ? (
-                                      <p className="text-[11px] font-medium text-[#142B55]">
-                                        Review note: {field.review_note}
-                                      </p>
-                                    ) : null}
-                                  </div>
+                            {/* Top Row: Label + Source Page + Review State + Confidence + Actions */}
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                <span className="text-xs font-bold text-[#172B4D]">
+                                  {field.field_label}
+                                </span>
+                                {field.source_page ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSelectPage(field.source_page ?? 1)}
+                                    className={`rounded px-1.5 py-0.5 text-[10px] font-bold transition-colors cursor-pointer ${
+                                      isActivePageRef
+                                        ? "bg-[#2563EB] text-white"
+                                        : "bg-[#EDF5FC] text-[#1D4ED8] hover:bg-[#DBEAFE]"
+                                    }`}
+                                    title={
+                                      field.source_snippet
+                                        ? `Jump to page ${field.source_page}: ${field.source_snippet}`
+                                        : `Jump to page ${field.source_page}`
+                                    }
+                                  >
+                                    Page {field.source_page}
+                                  </button>
+                                ) : null}
+                                {field.review_status === "accepted" ? (
+                                  <Badge tone="teal">Accepted</Badge>
+                                ) : field.review_status === "corrected" ? (
+                                  <Badge tone="blue">Human Corrected</Badge>
+                                ) : field.review_status === "rejected" ? (
+                                  <Badge tone="red">Rejected</Badge>
+                                ) : isLowConf ? (
+                                  <Badge tone="amber">
+                                    <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                                    <span>Low Confidence</span>
+                                  </Badge>
                                 ) : null}
                               </div>
 
@@ -878,28 +1033,31 @@ export function ExtractionReviewPage() {
                                   <div className="flex items-center gap-1">
                                     <button
                                       type="button"
+                                      title={`Accept ${field.field_label}`}
                                       aria-label={`Accept ${field.field_label}`}
                                       disabled={savingFieldId === field.id}
                                       onClick={() => void handleFieldAction(field, "accepted")}
-                                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#E3E8EF] text-[#0F6E67] hover:bg-[#168C83]/10 cursor-pointer"
+                                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#E2EAF3] bg-white text-[#0D8A85] transition-colors hover:bg-[#E6F7F6] disabled:opacity-45 cursor-pointer"
                                     >
                                       <Check className="h-3.5 w-3.5" aria-hidden="true" />
                                     </button>
                                     <button
                                       type="button"
+                                      title={`Edit ${field.field_label}`}
                                       aria-label={`Edit ${field.field_label}`}
                                       disabled={savingFieldId === field.id}
                                       onClick={() => startEditingField(field)}
-                                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#E3E8EF] text-[#142B55] hover:bg-[#F5F7FA] cursor-pointer"
+                                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#E2EAF3] bg-white text-[#172B4D] transition-colors hover:bg-[#EDF5FC] disabled:opacity-45 cursor-pointer"
                                     >
                                       <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                                     </button>
                                     <button
                                       type="button"
+                                      title={`Reject ${field.field_label}`}
                                       aria-label={`Reject ${field.field_label}`}
                                       disabled={savingFieldId === field.id}
                                       onClick={() => void handleFieldAction(field, "rejected")}
-                                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#E3E8EF] text-[#B91C1C] hover:bg-[#FEF2F2] cursor-pointer"
+                                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#E2EAF3] bg-white text-[#DC2626] transition-colors hover:bg-[#FEF2F2] disabled:opacity-45 cursor-pointer"
                                     >
                                       <X className="h-3.5 w-3.5" aria-hidden="true" />
                                     </button>
@@ -908,8 +1066,40 @@ export function ExtractionReviewPage() {
                               </div>
                             </div>
 
-                            {isEditing ? (
-                              <div className="rounded-xl border border-[#2563EB]/25 bg-[#F8FAFC] p-3 space-y-2.5">
+                            {/* Value & Source Evidence */}
+                            {!isEditing ? (
+                              <div className="space-y-1">
+                                {field.effective_value !== null ? (
+                                  <p className="text-sm font-semibold text-[#172B4D] break-words">
+                                    {field.effective_value}
+                                  </p>
+                                ) : (
+                                  <p className="text-xs italic text-[#64748B]">
+                                    Not present in document (null)
+                                  </p>
+                                )}
+                                {field.corrected_value !== null &&
+                                field.extracted_value !== field.corrected_value ? (
+                                  <p className="text-[11px] text-[#64748B]">
+                                    Original extraction: {field.extracted_value ?? "null"}
+                                  </p>
+                                ) : null}
+                                {field.source_snippet ? (
+                                  <p
+                                    title={field.source_snippet}
+                                    className="truncate text-[11px] text-[#64748B]"
+                                  >
+                                    Source: &ldquo;{field.source_snippet}&rdquo;
+                                  </p>
+                                ) : null}
+                                {field.review_note ? (
+                                  <p className="text-[11px] font-medium text-[#172B4D]">
+                                    Review note: {field.review_note}
+                                  </p>
+                                ) : null}
+                              </div>
+                            ) : (
+                              <div className="rounded-xl border border-[#2563EB]/25 bg-[#F5F9FE] p-3 space-y-2.5">
                                 <InputField
                                   label={`Corrected ${field.field_label}`}
                                   value={fieldDraft}
@@ -941,7 +1131,7 @@ export function ExtractionReviewPage() {
                                   </Button>
                                 </div>
                               </div>
-                            ) : null}
+                            )}
                           </div>
                         );
                       })}
@@ -978,8 +1168,13 @@ export function ExtractionReviewPage() {
                               {item.source_page ? (
                                 <button
                                   type="button"
-                                  onClick={() => setActivePage(item.source_page ?? 1)}
-                                  className="rounded bg-[#EFF6FF] px-1.5 py-0.5 text-[10px] font-bold text-[#1D4ED8] cursor-pointer"
+                                  onClick={() => handleSelectPage(item.source_page ?? 1)}
+                                  title={`Jump to page ${item.source_page}`}
+                                  className={`rounded px-1.5 py-0.5 text-[10px] font-bold transition-colors cursor-pointer ${
+                                    item.source_page === clampedPage
+                                      ? "bg-[#2563EB] text-white"
+                                      : "bg-[#EDF5FC] text-[#1D4ED8] hover:bg-[#DBEAFE]"
+                                  }`}
                                 >
                                   Page {item.source_page}
                                 </button>
@@ -1161,20 +1356,24 @@ export function ExtractionReviewPage() {
                     <button
                       key={pg.page}
                       type="button"
-                      onClick={() => setActivePage(pg.page)}
-                      className="rounded-xl border border-[#E3E8EF] bg-[#F8FAFC] p-3 text-left hover:border-[#2563EB]/40 cursor-pointer"
+                      onClick={() => handleSelectPage(pg.page)}
+                      className={`rounded-xl border p-3 text-left transition-colors cursor-pointer ${
+                        pg.page === clampedPage
+                          ? "border-[#2563EB] bg-[#EDF5FC]/60"
+                          : "border-[#E2EAF3] bg-[#F5F9FE] hover:border-[#2563EB]/40"
+                      }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-[#142B55]">Page {pg.page}</span>
+                        <span className="text-xs font-bold text-[#172B4D]">Page {pg.page}</span>
                         <Badge tone="neutral">{pg.method}</Badge>
                       </div>
-                      <p className="mt-1 text-[11px] text-[#667085] tabular-nums">
+                      <p className="mt-1 text-[11px] text-[#64748B] tabular-nums">
                         {pg.char_count} characters extracted
                       </p>
                     </button>
                   ))}
                 </div>
-                <pre className="max-h-[55vh] overflow-auto rounded-xl border border-[#E3E8EF] bg-[#F8FAFC] p-3.5 whitespace-pre-wrap font-mono text-xs text-[#17243A]">
+                <pre className="overflow-x-auto rounded-xl border border-[#E2EAF3] bg-[#F5F9FE] p-3.5 whitespace-pre-wrap font-mono text-xs text-[#172B4D]">
                   {run.raw_extracted_text || "No text output captured."}
                 </pre>
               </div>

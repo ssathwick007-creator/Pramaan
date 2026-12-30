@@ -46,13 +46,13 @@ export function AgentLauncher({ transactionId }: { transactionId?: string }) {
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setOpen(false);
           }}
-          className="fixed inset-0 z-40 bg-[#172B4D]/30 backdrop-blur-[1px]"
+          className="fixed inset-0 z-40 overflow-hidden overscroll-contain bg-[#172B4D]/25"
         >
           <section
             role="dialog"
             aria-modal="true"
             aria-label="Evidence Intelligence assistant"
-            className="absolute inset-0 flex flex-col bg-[#F5F9FE] shadow-[-16px_0_45px_rgba(23,43,77,0.18)] motion-safe:animate-[slide-in-right_180ms_ease-out] sm:inset-y-0 sm:right-0 sm:left-auto sm:w-[min(42rem,calc(100vw-2rem))] sm:border-l sm:border-[#E2EAF3]"
+            className="absolute inset-0 flex flex-col overscroll-contain bg-[#F5F9FE] shadow-[-16px_0_45px_rgba(23,43,77,0.18)] motion-safe:animate-[slide-in-right_180ms_ease-out] sm:inset-y-0 sm:right-0 sm:left-auto sm:w-[min(42rem,calc(100vw-2rem))] sm:border-l sm:border-[#E2EAF3]"
           >
             <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[#E2EAF3] bg-white px-4 py-3 sm:px-5">
               <div className="flex min-w-0 items-center gap-3">
@@ -64,13 +64,13 @@ export function AgentLauncher({ transactionId }: { transactionId?: string }) {
                   />
                 </span>
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-bold text-[#17243A]">
+                  <p className="truncate text-sm font-bold text-[#172B4D]">
                     PRAMAAN Evidence Intelligence
                   </p>
-                  <p className="truncate text-xs text-[#667085]">
+                  <p className="truncate text-xs text-[#64748B]">
                     {transactionId
-                      ? "Your payment evidence and verification assistant."
-                      : "Select a transaction to inspect evidence & investigate gaps"}
+                      ? "Review verification findings, missing documents, and discrepancies."
+                      : "Select a transaction to inspect evidence and resolve gaps."}
                   </p>
                 </div>
               </div>

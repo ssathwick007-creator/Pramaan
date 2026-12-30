@@ -201,27 +201,27 @@ export function DocumentPreviewModal({
             {previewMime === "application/pdf" ? (
               <iframe
                 key={inlineUrl}
-                src={inlineUrl}
+                src={`${inlineUrl}#view=FitH&toolbar=0&navpanes=0`}
                 title={detail.title}
-                className="h-[58vh] w-full rounded-xl border border-[#E3E8EF] bg-[#F8FAFC]"
+                className="h-[58vh] w-full rounded-xl border border-[#E2EAF3] bg-[#F5F9FE]"
               />
             ) : previewMime.startsWith("image/") ? (
-              <div className="flex h-[58vh] items-center justify-center overflow-auto rounded-xl border border-[#E3E8EF] bg-[#F8FAFC] p-4">
+              <div className="flex h-[58vh] overflow-auto rounded-xl border border-[#E2EAF3] bg-[#F5F9FE] p-4">
                 <img
                   key={inlineUrl}
                   src={inlineUrl}
                   alt={detail.title}
                   className={
                     zoomed
-                      ? "max-w-none rounded-lg shadow-sm"
-                      : "max-h-full max-w-full rounded-lg object-contain shadow-sm"
+                      ? "m-auto max-w-none rounded-lg border border-[#E2EAF3] bg-white shadow-xs"
+                      : "m-auto max-h-full max-w-full rounded-lg border border-[#E2EAF3] bg-white object-contain shadow-xs"
                   }
                 />
               </div>
             ) : (
-              <div className="flex h-[48vh] flex-col items-center justify-center rounded-xl border border-[#E3E8EF] bg-[#F8FAFC] p-6 text-center">
-                <FileText className="h-8 w-8 text-[#667085]" aria-hidden="true" />
-                <p className="mt-2 text-sm font-semibold text-[#17243A]">
+              <div className="flex h-[48vh] flex-col items-center justify-center rounded-xl border border-[#E2EAF3] bg-[#F5F9FE] p-6 text-center">
+                <FileText className="h-8 w-8 text-[#64748B]" aria-hidden="true" />
+                <p className="mt-2 text-sm font-semibold text-[#172B4D]">
                   Inline preview is unavailable for this format.
                 </p>
                 <a

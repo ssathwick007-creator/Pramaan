@@ -98,7 +98,11 @@ def _extract_from_image(file_path: Path) -> PreparedDocumentContent:
     except Exception as exc:
         raise ValueError("Uploaded image appears corrupted or unreadable.") from exc
 
-    ocr_text = run_ocr_on_image_bytes(normalized_png).strip()
+    try:
+        ocr_text = run_ocr_on_image_bytes(normalized_png).strip()
+    except Exception as exc:
+        logger.warning("Image OCR decoding failed for %s: %s", file_path.name, exc)
+        raise ValueError("Uploaded image could not be decoded for OCR.") from exc
     preview = ocr_text[:240].replace("\n", " ").strip()
     page_summaries = [
         {
@@ -131,33 +135,43 @@ def _extract_from_pdf(file_path: Path, *, max_pages: int) -> PreparedDocumentCon
         raise ValueError("Uploaded PDF appears corrupted or unreadable.") from exc
 
     with pdf_ctx as pdf:
+        if getattr(pdf, "needs_pass", False):
+            raise ValueError(
+                "Uploaded PDF is password-protected or encrypted. Please upload an unlocked copy."
+            )
         total_pages = len(pdf)
         if total_pages == 0:
             raise ValueError("Uploaded PDF contains no readable pages.")
         pages_to_process = min(total_pages, max_pages)
 
         for idx in range(pages_to_process):
-            page = pdf[idx]
             page_num = idx + 1
-            digital_text = (page.get_text("text") or "").strip()
-            alnum_count = sum(1 for ch in digital_text if ch.isalnum())
+            try:
+                page = pdf[idx]
+                digital_text = (page.get_text("text") or "").strip()
+                alnum_count = sum(1 for ch in digital_text if ch.isalnum())
 
-            if alnum_count >= _MIN_DIGITAL_TEXT_CHARS:
-                used_digital = True
-                page_method = "pymupdf_text"
-                page_text = digital_text
-                # Render first pages at moderate DPI as supplemental visual layout context for tables.
-                if len(image_parts) < _MAX_GEMINI_IMAGE_PAGES:
-                    pix = page.get_pixmap(dpi=150, alpha=False)
-                    image_parts.append(("image/png", pix.tobytes("png")))
-            else:
-                used_ocr = True
-                page_method = "rapidocr_pdf"
-                pix = page.get_pixmap(dpi=200, alpha=False)
-                png_bytes = pix.tobytes("png")
-                page_text = run_ocr_on_image_bytes(png_bytes).strip()
-                if len(image_parts) < _MAX_GEMINI_IMAGE_PAGES:
-                    image_parts.append(("image/png", png_bytes))
+                if alnum_count >= _MIN_DIGITAL_TEXT_CHARS:
+                    used_digital = True
+                    page_method = "pymupdf_text"
+                    page_text = digital_text
+                    # Render first pages at moderate DPI as supplemental visual layout context for tables.
+                    if len(image_parts) < _MAX_GEMINI_IMAGE_PAGES:
+                        pix = page.get_pixmap(dpi=150, alpha=False)
+                        image_parts.append(("image/png", pix.tobytes("png")))
+                else:
+                    used_ocr = True
+                    page_method = "rapidocr_pdf"
+                    pix = page.get_pixmap(dpi=200, alpha=False)
+                    png_bytes = pix.tobytes("png")
+                    page_text = run_ocr_on_image_bytes(png_bytes).strip()
+                    if len(image_parts) < _MAX_GEMINI_IMAGE_PAGES:
+                        image_parts.append(("image/png", png_bytes))
+            except Exception as exc:
+                logger.warning("PDF page %s rendering/OCR failed for %s: %s", page_num, file_path.name, exc)
+                raise ValueError(
+                    f"Uploaded PDF page {page_num} could not be rendered or decoded."
+                ) from exc
 
             preview = page_text[:240].replace("\n", " ").strip()
             page_summaries.append(

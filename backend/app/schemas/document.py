@@ -60,6 +60,18 @@ class DocumentActivityPublic(BaseModel):
     created_at: datetime
 
 
+class DocumentQualityAssessment(BaseModel):
+    """Deterministic document quality & completeness signal derived from extraction & integrity records."""
+
+    grade: Literal["good", "needs_review", "low_quality", "failed", "pending"]
+    reasons: list[str] = Field(default_factory=list)
+    missing_mandatory_count: int = 0
+    low_confidence_count: int = 0
+    duplicate_in_other_transaction: bool = False
+    duplicate_transaction_code: str | None = None
+    reupload_recommended: bool = False
+
+
 class DocumentSummary(BaseModel):
     """Public document metadata projection without physical storage paths."""
 
@@ -82,6 +94,8 @@ class DocumentSummary(BaseModel):
     latest_extraction_status: str | None = None
     latest_extraction_review_status: str | None = None
     latest_extraction_confidence: float | None = None
+    verification_status: str | None = None
+    quality_assessment: DocumentQualityAssessment | None = None
     created_at: datetime
     updated_at: datetime
 

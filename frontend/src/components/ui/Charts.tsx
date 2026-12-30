@@ -22,7 +22,7 @@ export function DistributionBarChart({
 
   if (total === 0) {
     return (
-      <div className="rounded-xl border border-dashed border-[#E3E8EF] bg-[#F5F7FA]/60 px-4 py-5 text-center text-xs font-medium text-[#667085]">
+      <div className="rounded-xl border border-dashed border-[#E2EAF3] bg-[#F5F9FE] px-4 py-5 text-center text-xs font-medium text-[#64748B]">
         {emptyLabel}
       </div>
     );
@@ -31,7 +31,7 @@ export function DistributionBarChart({
   return (
     <div className="space-y-3">
       <div
-        className="flex h-3 w-full overflow-hidden rounded-full bg-[#F5F7FA] ring-1 ring-inset ring-[#E3E8EF]"
+        className="flex h-3 w-full overflow-hidden rounded-full bg-[#F5F9FE] ring-1 ring-inset ring-[#E2EAF3]"
         role="img"
         aria-label={`Distribution across ${total} ${unitLabel}`}
       >
@@ -55,9 +55,9 @@ export function DistributionBarChart({
           return (
             <div
               key={seg.key}
-              className="flex items-center justify-between rounded-xl border border-[#E3E8EF] bg-[#F5F7FA]/50 px-3 py-2"
+              className="flex items-center justify-between rounded-xl border border-[#E2EAF3] bg-[#F5F9FE]/70 px-3 py-2"
             >
-              <span className="flex items-center gap-2 text-xs font-medium text-[#667085] min-w-0">
+              <span className="flex items-center gap-2 text-xs font-medium text-[#64748B] min-w-0">
                 <span
                   className="h-2.5 w-2.5 shrink-0 rounded-full"
                   style={{ backgroundColor: seg.color }}
@@ -65,8 +65,8 @@ export function DistributionBarChart({
                 />
                 <span className="truncate">{seg.label}</span>
               </span>
-              <span className="text-xs font-bold text-[#17243A] tabular-nums ml-2 shrink-0">
-                {seg.value} <span className="font-medium text-[#667085]">({pct}%)</span>
+              <span className="text-xs font-bold text-[#172B4D] tabular-nums ml-2 shrink-0">
+                {seg.value} <span className="font-medium text-[#64748B]">({pct}%)</span>
               </span>
             </div>
           );
@@ -97,12 +97,12 @@ export function ProgressMetricBar({
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2 text-xs">
-        <span className="font-medium text-[#17243A] truncate">{label}</span>
-        <span className="font-semibold text-[#667085] tabular-nums shrink-0">
+        <span className="font-medium text-[#172B4D] truncate">{label}</span>
+        <span className="font-semibold text-[#64748B] tabular-nums shrink-0">
           {rightText ?? `${value} / ${max} (${pct}%)`}
         </span>
       </div>
-      <div className="h-2 w-full overflow-hidden rounded-full bg-[#F5F7FA] ring-1 ring-inset ring-[#E3E8EF]">
+      <div className="h-2 w-full overflow-hidden rounded-full bg-[#F5F9FE] ring-1 ring-inset ring-[#E2EAF3]">
         <div
           className="h-full rounded-full transition-all duration-300"
           style={{ width: `${pct}%`, backgroundColor: color }}
@@ -126,9 +126,9 @@ const ACCENT_MAP: Record<
   { iconBox: string; bar: string; badge: string }
 > = {
   navy: {
-    iconBox: "bg-[#142B55]/8 text-[#142B55] border-[#142B55]/15",
-    bar: "bg-[#142B55]",
-    badge: "text-[#142B55] bg-[#142B55]/8",
+    iconBox: "bg-[#172B4D]/8 text-[#172B4D] border-[#172B4D]/15",
+    bar: "bg-[#172B4D]",
+    badge: "text-[#172B4D] bg-[#172B4D]/8",
   },
   blue: {
     iconBox: "bg-[#2563EB]/10 text-[#2563EB] border-[#2563EB]/20",
@@ -136,9 +136,9 @@ const ACCENT_MAP: Record<
     badge: "text-[#1D4ED8] bg-[#2563EB]/10",
   },
   teal: {
-    iconBox: "bg-[#168C83]/10 text-[#168C83] border-[#168C83]/20",
-    bar: "bg-[#168C83]",
-    badge: "text-[#0F6E67] bg-[#168C83]/10",
+    iconBox: "bg-[#0F9F9A]/10 text-[#0F9F9A] border-[#0F9F9A]/20",
+    bar: "bg-[#0F9F9A]",
+    badge: "text-[#0D8A85] bg-[#0F9F9A]/10",
   },
   violet: {
     iconBox: "bg-[#7057D9]/10 text-[#7057D9] border-[#7057D9]/20",
@@ -376,7 +376,7 @@ export function KpiStatCard({
   const style = ACCENT_MAP[accent];
 
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-[#E2EAF3] bg-white p-5 shadow-[0_1px_2px_rgba(23,43,77,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#60A5FA]/60 hover:shadow-[0_8px_20px_rgba(37,99,235,0.08)]">
+    <div className="relative overflow-hidden rounded-2xl border border-[#E2EAF3] bg-white p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
       <div className={`absolute inset-x-0 top-0 h-0.5 ${style.bar}`} aria-hidden="true" />
       <div className="flex items-start justify-between gap-3">
         <span className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">{label}</span>

@@ -51,8 +51,14 @@ export function SettingsPage() {
       setGstin(business.gstin ?? "");
       setAddress(business.address ?? "");
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [business?.id]);
+  }, [
+    business?.id,
+    business?.business_name,
+    business?.business_type,
+    business?.industry,
+    business?.gstin,
+    business?.address,
+  ]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -129,7 +135,12 @@ export function SettingsPage() {
               <InputField
                 label="Business Legal / Trade Name"
                 value={businessName}
-                onChange={(e) => setBusinessName(e.target.value)}
+                onChange={(e) => {
+                  setBusinessName(e.target.value);
+                  if (fieldErrors.businessName) {
+                    setFieldErrors((prev) => ({ ...prev, businessName: undefined }));
+                  }
+                }}
                 error={fieldErrors.businessName}
                 disabled={!canWrite || saving}
                 required
@@ -148,7 +159,7 @@ export function SettingsPage() {
                     value={businessType}
                     onChange={(e) => setBusinessType(e.target.value)}
                     disabled={!canWrite || saving}
-                    className="h-10.5 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm font-medium text-[#172B4D] disabled:bg-[#F5F9FE]"
+                    className="h-11.5 w-full rounded-xl border border-[#E2EAF3] bg-[#F5F9FE] px-3 text-sm font-medium text-[#172B4D] transition-colors focus:border-[#2563EB] focus:bg-white disabled:opacity-60"
                   >
                     <option value="">Select entity type</option>
                     {BUSINESS_TYPES.map((t) => (
@@ -171,7 +182,7 @@ export function SettingsPage() {
                     value={industry}
                     onChange={(e) => setIndustry(e.target.value)}
                     disabled={!canWrite || saving}
-                    className="h-10.5 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm font-medium text-[#172B4D] disabled:bg-[#F5F9FE]"
+                    className="h-11.5 w-full rounded-xl border border-[#E2EAF3] bg-[#F5F9FE] px-3 text-sm font-medium text-[#172B4D] transition-colors focus:border-[#2563EB] focus:bg-white disabled:opacity-60"
                   >
                     <option value="">Select industry</option>
                     {INDUSTRIES.map((ind) => (
@@ -186,7 +197,12 @@ export function SettingsPage() {
               <InputField
                 label="Supplier GSTIN (Optional)"
                 value={gstin}
-                onChange={(e) => setGstin(e.target.value.toUpperCase())}
+                onChange={(e) => {
+                  setGstin(e.target.value.toUpperCase());
+                  if (fieldErrors.gstin) {
+                    setFieldErrors((prev) => ({ ...prev, gstin: undefined }));
+                  }
+                }}
                 placeholder="27AABCU9603R1ZM"
                 error={fieldErrors.gstin}
                 disabled={!canWrite || saving}
@@ -207,7 +223,7 @@ export function SettingsPage() {
                   onChange={(e) => setAddress(e.target.value)}
                   disabled={!canWrite || saving}
                   placeholder="Plot / Industrial Estate, City, State, PIN"
-                  className="w-full rounded-xl border border-[#CBD5E1] bg-white p-3 text-sm text-[#172B4D] disabled:bg-[#F5F9FE]"
+                  className="w-full rounded-xl border border-[#E2EAF3] bg-[#F5F9FE] p-3 text-sm text-[#172B4D] placeholder:text-[#94A3B8] transition-colors focus:border-[#2563EB] focus:bg-white disabled:opacity-60"
                 />
               </div>
 

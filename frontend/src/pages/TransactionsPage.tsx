@@ -359,7 +359,7 @@ export function TransactionsPage() {
                     placeholder="Search title, buyer, PO #, invoice #, or ID…"
                     value={searchInput}
                     onChange={(e) => setSearchInput(e.target.value)}
-                    className="min-h-10 w-full rounded-xl border border-[#E3E8EF] bg-[#F8FAFC] pl-9 pr-3 text-sm text-[#17243A] placeholder:text-[#94A3B8] focus:border-[#2563EB] focus:bg-white"
+                    className="min-h-10 w-full rounded-xl border border-[#E2EAF3] bg-[#F5F9FE] pl-9 pr-3 text-sm text-[#172B4D] placeholder:text-[#94A3B8] transition-colors focus:border-[#2563EB] focus:bg-white"
                   />
                 </div>
                 <Button type="submit" variant="secondary" size="sm" className="min-h-10 px-4">
@@ -369,33 +369,35 @@ export function TransactionsPage() {
             </search>
 
             <div className="flex flex-wrap items-end gap-2.5">
-              <label className="flex flex-col gap-1 text-[11px] font-bold uppercase tracking-wider text-[#667085]">
+              <label className="flex flex-col gap-1 text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
                 <span>Invoice From</span>
                 <input
                   type="date"
                   value={dateFrom}
+                  max={dateTo || undefined}
                   onChange={(e) => {
                     setDateFrom(e.target.value);
                     setPage(1);
                   }}
-                  className="min-h-10 rounded-xl border border-[#E3E8EF] bg-[#F8FAFC] px-2.5 text-xs font-medium text-[#17243A]"
+                  className="min-h-10 rounded-xl border border-[#E2EAF3] bg-[#F5F9FE] px-2.5 text-xs font-medium text-[#172B4D] transition-colors focus:border-[#2563EB] focus:bg-white"
                 />
               </label>
 
-              <label className="flex flex-col gap-1 text-[11px] font-bold uppercase tracking-wider text-[#667085]">
+              <label className="flex flex-col gap-1 text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
                 <span>Invoice To</span>
                 <input
                   type="date"
                   value={dateTo}
+                  min={dateFrom || undefined}
                   onChange={(e) => {
                     setDateTo(e.target.value);
                     setPage(1);
                   }}
-                  className="min-h-10 rounded-xl border border-[#E3E8EF] bg-[#F8FAFC] px-2.5 text-xs font-medium text-[#17243A]"
+                  className="min-h-10 rounded-xl border border-[#E2EAF3] bg-[#F5F9FE] px-2.5 text-xs font-medium text-[#172B4D] transition-colors focus:border-[#2563EB] focus:bg-white"
                 />
               </label>
 
-              <label className="flex flex-col gap-1 text-[11px] font-bold uppercase tracking-wider text-[#667085]">
+              <label className="flex flex-col gap-1 text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
                 <span>Sort By</span>
                 <select
                   value={`${sortBy}:${sortOrder}`}
@@ -405,7 +407,7 @@ export function TransactionsPage() {
                     setSortOrder(ord);
                     setPage(1);
                   }}
-                  className="min-h-10 rounded-xl border border-[#E3E8EF] bg-[#F8FAFC] px-2.5 text-xs font-semibold text-[#17243A]"
+                  className="min-h-10 rounded-xl border border-[#E2EAF3] bg-[#F5F9FE] px-2.5 text-xs font-semibold text-[#172B4D] transition-colors focus:border-[#2563EB] focus:bg-white"
                 >
                   <option value="created_at:desc">Newest Created</option>
                   <option value="created_at:asc">Oldest Created</option>

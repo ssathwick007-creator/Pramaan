@@ -314,6 +314,14 @@ class DocumentProcessingBreakdown(BaseModel):
     not_extracted: int
 
 
+class CurrencyValueTotal(BaseModel):
+    """Exact monetary total grouped by currency without mixing currencies."""
+
+    currency: str
+    total_amount: str
+    transaction_count: int
+
+
 class TransactionDashboardAnalyticsResponse(BaseModel):
     """Aggregated transaction & evidence health metrics scoped to one business."""
 
@@ -326,6 +334,11 @@ class TransactionDashboardAnalyticsResponse(BaseModel):
     pending_claims: int
     attention_claims: int
     incomplete_claims: int = 0
+    claimed_value_by_currency: list[CurrencyValueTotal] = Field(default_factory=list)
+    overdue_claimed_amount_by_currency: list[CurrencyValueTotal] = Field(default_factory=list)
+    evidence_completeness_pct: int = 0
+    pending_followups_count: int = 0
+    overdue_followups_count: int = 0
     document_processing: DocumentProcessingBreakdown
     activity_series: list[TransactionAnalyticsPoint]
     recent_transactions: list[TransactionSummary]

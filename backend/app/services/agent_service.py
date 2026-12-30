@@ -1,6 +1,10 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
+import hashlib
+import json
+import re
 from typing import Any
 
 from fastapi import HTTPException, status
@@ -18,9 +22,12 @@ from app.schemas.agent import (
     AgentConversationPublic,
     AgentConversationsResponse,
     AgentDocumentAnalysisItem,
+    AgentFinancialImpact,
+    AgentFinancialImpactItem,
     AgentFinalAssessment,
     AgentInlineFindingCard,
     AgentMessagePublic,
+    AgentMissingEvidenceItem,
     AgentRiskAssessment,
     AgentSourceCitation,
     AgentSuggestionsResponse,
@@ -145,23 +152,90 @@ def _classify_finding_category(finding_type: str, rule_code: str) -> str:
     return "Verification Check"
 
 
+def _compute_evidence_fingerprint(auth_ctx: AuthoritativeTransactionContext) -> str:
+    """Compute a deterministic fingerprint of transaction evidence state to avoid redundant Gemini calls."""
+    doc_parts = []
+    for doc in auth_ctx.docs:
+        ext = auth_ctx.latest_runs_by_doc.get(doc.id)
+        doc_parts.append(
+            {
+                "id": doc.id,
+                "ver": doc.current_version_number,
+                "sha": doc.sha256_hash,
+                "ext_id": ext.id if ext else None,
+                "ext_status": ext.processing_status if ext else None,
+                "ext_rev": ext.review_status if ext else None,
+                "ext_upd": ext.updated_at.isoformat() if ext and ext.updated_at else None,
+            }
+        )
+    raw = json.dumps(
+        {
+            "txn_upd": auth_ctx.txn.updated_at.isoformat() if auth_ctx.txn.updated_at else None,
+            "docs": doc_parts,
+            "ver_id": auth_ctx.latest_verification.id if auth_ctx.latest_verification else None,
+            "ver_stale": auth_ctx.verification_is_stale,
+            "readiness": auth_ctx.summary.readiness_status,
+        },
+        sort_keys=True,
+    )
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24]
+
+
+def _try_parse_numeric(value: str | None) -> Decimal | None:
+    if not value:
+        return None
+    cleaned = re.sub(r"[₹$€£,\s]", "", value.strip())
+    if not re.fullmatch(r"[+-]?\d+(?:\.\d+)?", cleaned):
+        return None
+    try:
+        return Decimal(cleaned)
+    except InvalidOperation:
+        return None
+
+
+def _compute_difference_identified(
+    expected_value: str | None,
+    actual_value: str | None,
+    variance_amount: Decimal | None,
+    currency: str,
+) -> str | None:
+    """Format a deterministic difference summary strictly from stored verification values."""
+    if variance_amount is not None:
+        sign = "+" if variance_amount > Decimal("0") else "-" if variance_amount < Decimal("0") else ""
+        return f"{sign}{currency} {format(abs(variance_amount), ',.2f')}"
+    exp_num = _try_parse_numeric(expected_value)
+    act_num = _try_parse_numeric(actual_value)
+    if exp_num is not None and act_num is not None and exp_num != act_num:
+        diff = act_num - exp_num
+        sign = "+" if diff > Decimal("0") else "-"
+        diff_str = format(abs(diff), "f").rstrip("0").rstrip(".") or "0"
+        return f"{sign}{diff_str}"
+    if expected_value and actual_value and expected_value.strip() != actual_value.strip():
+        return "Values do not match"
+    return None
+
+
 def _build_grounded_finding_cards(
     ai_payload: AIAgentStructuredPayload,
     auth_ctx: AuthoritativeTransactionContext,
     grounded_citations: list[AgentSourceCitation],
 ) -> list[AgentInlineFindingCard]:
-    """Attach server-verified finding cards strictly matching real verification rule codes."""
+    """Attach server-verified finding cards (discrepancies + successful comparisons) strictly matching real rule codes."""
+    all_findings_by_rule = {
+        f.rule_code: f
+        for f in (*auth_ctx.summary.verified_findings, *auth_ctx.summary.finding_interpretations)
+    }
     requested_codes: list[str] = []
     seen_codes: set[str] = set()
 
     for code in ai_payload.cited_finding_rule_codes:
         clean = str(code).strip()
-        if clean and clean in auth_ctx.findings_by_rule and clean not in seen_codes:
+        if clean and clean in all_findings_by_rule and clean not in seen_codes:
             seen_codes.add(clean)
             requested_codes.append(clean)
 
     for cit in grounded_citations:
-        if cit.finding_rule_code and cit.finding_rule_code in auth_ctx.findings_by_rule:
+        if cit.finding_rule_code and cit.finding_rule_code in all_findings_by_rule:
             if cit.finding_rule_code not in seen_codes:
                 seen_codes.add(cit.finding_rule_code)
                 requested_codes.append(cit.finding_rule_code)
@@ -172,10 +246,35 @@ def _build_grounded_finding_cards(
                 seen_codes.add(finding.rule_code)
                 requested_codes.append(finding.rule_code)
 
+        # In general analytical fallback summaries, also include up to 2 key verified comparisons
+        passed_sorted = sorted(
+            auth_ctx.summary.verified_findings,
+            key=lambda f: (1 if f.rule_code.startswith("COMPLETENESS_") else 0, f.rule_code),
+        )
+        added_passed = 0
+        for finding in passed_sorted:
+            if added_passed >= 2:
+                break
+            if finding.rule_code not in seen_codes:
+                seen_codes.add(finding.rule_code)
+                requested_codes.append(finding.rule_code)
+                added_passed += 1
+
+    raw_variance_by_rule: dict[str, Decimal | None] = {}
+    if auth_ctx.latest_verification is not None:
+        for vf in auth_ctx.latest_verification.findings:
+            raw_variance_by_rule[vf.rule_code] = vf.variance_amount
+
     cards: list[AgentInlineFindingCard] = []
-    for code in requested_codes[:5]:
-        finding = auth_ctx.findings_by_rule[code]
+    for code in requested_codes[:6]:
+        finding = all_findings_by_rule[code]
         primary_cit = finding.citations[0] if finding.citations else None
+        diff_text = _compute_difference_identified(
+            finding.expected_value,
+            finding.actual_value,
+            raw_variance_by_rule.get(code),
+            auth_ctx.txn.currency,
+        )
         cards.append(
             AgentInlineFindingCard(
                 rule_code=finding.rule_code,
@@ -188,6 +287,7 @@ def _build_grounded_finding_cards(
                 field_label=primary_cit.field_label if primary_cit else None,
                 expected_value=finding.expected_value,
                 actual_value=finding.actual_value,
+                difference_identified=diff_text,
                 explanation=finding.what_was_detected,
                 recommended_action=finding.recommended_next_step,
                 target_url=primary_cit.target_url if primary_cit else _txn_url(auth_ctx.txn.id),
@@ -308,6 +408,7 @@ _ALLOWED_SECTIONS = (
     "key_findings",
     "evidence_assessment",
     "discrepancies",
+    "financial_impact",
     "risk_assessment",
     "recommended_actions",
     "supporting_evidence",
@@ -316,14 +417,198 @@ _ALLOWED_SECTIONS = (
 )
 
 
+def _fmt_money(currency: str, val: Decimal) -> str:
+    return f"{currency} {format(val, ',.2f')}"
+
+
+def _fmt_signed_money(currency: str, diff: Decimal) -> str:
+    sign = "+" if diff > Decimal("0") else "-" if diff < Decimal("0") else ""
+    return f"{sign}{currency} {format(abs(diff), ',.2f')}"
+
+
+def _build_financial_impact(auth_ctx: AuthoritativeTransactionContext) -> AgentFinancialImpact:
+    """Deterministically calculate exact monetary discrepancies from stored PO, Invoice, Claim, and line values."""
+    currency = auth_ctx.txn.currency
+    claimed_amt = Decimal(auth_ctx.txn.claimed_amount)
+
+    def _category_grand_total(category: str) -> tuple[Decimal | None, bool]:
+        for d in auth_ctx.docs:
+            if d.category != category:
+                continue
+            fmeta = (auth_ctx.valid_doc_map.get(d.id) or {}).get("fields", {}).get("grand_total")
+            if not fmeta or not fmeta.get("effective_value"):
+                continue
+            is_unc = fmeta.get("value_origin") == "uncertain_extraction"
+            parsed = _try_parse_numeric(str(fmeta["effective_value"]))
+            if parsed is not None:
+                return parsed, is_unc
+        return None, False
+
+    po_total, po_unc = _category_grand_total("purchase_order")
+    inv_total, inv_unc = _category_grand_total("tax_invoice")
+
+    items: list[AgentFinancialImpactItem] = []
+    primary_variance: Decimal | None = None
+
+    if po_total is not None and inv_total is not None and not po_unc and not inv_unc:
+        diff = inv_total - po_total
+        if diff != Decimal("0"):
+            primary_variance = abs(diff)
+            items.append(
+                AgentFinancialImpactItem(
+                    label="Tax Invoice vs Purchase Order Total",
+                    expected_amount=_fmt_money(currency, po_total),
+                    actual_amount=_fmt_money(currency, inv_total),
+                    difference_amount=_fmt_signed_money(currency, diff),
+                    explanation=(
+                        "Tax Invoice total exceeds the Purchase Order total."
+                        if diff > Decimal("0")
+                        else "Tax Invoice total is lower than the Purchase Order total."
+                    ),
+                )
+            )
+
+    if inv_total is not None and not inv_unc:
+        claim_diff = claimed_amt - inv_total
+        if claim_diff != Decimal("0"):
+            if primary_variance is None:
+                primary_variance = abs(claim_diff)
+            items.append(
+                AgentFinancialImpactItem(
+                    label="Claimed Transaction Value vs Tax Invoice Total",
+                    expected_amount=_fmt_money(currency, inv_total),
+                    actual_amount=_fmt_money(currency, claimed_amt),
+                    difference_amount=_fmt_signed_money(currency, claim_diff),
+                    explanation="Transaction claimed amount differs from the extracted Tax Invoice grand total.",
+                )
+            )
+
+    # Check deterministic finding variances (e.g., invoice arithmetic / line pricing)
+    if auth_ctx.latest_verification is not None:
+        for vf in auth_ctx.latest_verification.findings:
+            if vf.variance_amount is None or vf.variance_amount == Decimal("0"):
+                continue
+            if vf.rule_code in {"PO_VS_INV_GRAND_TOTAL", "CLAIMED_VS_INV_TOTAL"}:
+                continue
+            if primary_variance is None:
+                primary_variance = abs(vf.variance_amount)
+            items.append(
+                AgentFinancialImpactItem(
+                    label=vf.title,
+                    expected_amount=vf.expected_value,
+                    actual_amount=vf.actual_value,
+                    difference_amount=_fmt_signed_money(currency, vf.variance_amount),
+                    explanation=vf.explanation,
+                )
+            )
+
+        # Delivery / GRN short-receipt exposure when unambiguous unit price is present
+        undelivered_exposure = Decimal("0")
+        short_receipt_exposure = Decimal("0")
+        for lc in auth_ctx.latest_verification.line_comparisons:
+            unit_price = lc.po_unit_price if lc.po_unit_price is not None else lc.invoiced_unit_price
+            if unit_price is None:
+                continue
+            if (
+                lc.po_qty is not None
+                and lc.cumulative_delivered_qty is not None
+                and lc.po_qty > lc.cumulative_delivered_qty
+            ):
+                undelivered_exposure += (lc.po_qty - lc.cumulative_delivered_qty) * unit_price
+            if (
+                lc.cumulative_delivered_qty is not None
+                and lc.grn_received_qty is not None
+                and lc.cumulative_delivered_qty > lc.grn_received_qty
+            ):
+                short_receipt_exposure += (lc.cumulative_delivered_qty - lc.grn_received_qty) * unit_price
+
+        if undelivered_exposure > Decimal("0"):
+            items.append(
+                AgentFinancialImpactItem(
+                    label="Unaccounted Delivery Exposure (Pre-Tax Base)",
+                    expected_amount=None,
+                    actual_amount=None,
+                    difference_amount=_fmt_money(currency, undelivered_exposure),
+                    explanation="Base unit value of ordered items not yet backed by uploaded Delivery Challan quantities (excludes GST).",
+                )
+            )
+        if short_receipt_exposure > Decimal("0"):
+            items.append(
+                AgentFinancialImpactItem(
+                    label="Short-Receipt GRN Exposure (Pre-Tax Base)",
+                    expected_amount=None,
+                    actual_amount=None,
+                    difference_amount=_fmt_money(currency, short_receipt_exposure),
+                    explanation="Base unit value of dispatched goods not acknowledged as received on the buyer GRN (excludes GST).",
+                )
+            )
+
+    has_clear_totals = po_total is not None and inv_total is not None and not po_unc and not inv_unc
+    missing_reasons: list[str] = []
+    if po_total is None:
+        missing_reasons.append("Purchase Order total is not yet available")
+    elif po_unc:
+        missing_reasons.append("Purchase Order total requires human verification")
+    if inv_total is None:
+        missing_reasons.append("Tax Invoice total is not yet available")
+    elif inv_unc:
+        missing_reasons.append("Tax Invoice total requires human verification")
+
+    if items:
+        variance_str = _fmt_money(currency, primary_variance) if primary_variance is not None else None
+        if has_clear_totals and variance_str:
+            summary = f"Confirmed monetary variance of {variance_str} identified across primary totals."
+        elif missing_reasons:
+            summary = (
+                f"{len(items)} partial exposure/variance item(s) quantified; complete billing impact cannot be finalized because "
+                + "; ".join(missing_reasons)
+                + "."
+            )
+        else:
+            summary = (
+                f"Confirmed monetary variance of {variance_str} identified across primary totals."
+                if variance_str
+                else f"{len(items)} quantity/pricing exposure item(s) quantified from stored unit rates."
+            )
+        return AgentFinancialImpact(
+            currency=currency,
+            sufficient_evidence=has_clear_totals,
+            total_monetary_variance=variance_str,
+            summary=summary,
+            items=items[:6],
+        )
+
+    if has_clear_totals:
+        return AgentFinancialImpact(
+            currency=currency,
+            sufficient_evidence=True,
+            total_monetary_variance=_fmt_money(currency, Decimal("0")),
+            summary="No monetary variance detected across Purchase Order, Tax Invoice, and claimed totals.",
+            items=[],
+        )
+
+    return AgentFinancialImpact(
+        currency=currency,
+        sufficient_evidence=False,
+        total_monetary_variance=None,
+        summary=(
+            "Insufficient verified total figures to calculate exact monetary variance: "
+            + "; ".join(missing_reasons)
+            + "."
+        ),
+        items=[],
+    )
+
+
 def _build_final_assessment(
     auth_ctx: AuthoritativeTransactionContext,
     conclusion: AgentVerificationConclusion,
 ) -> AgentFinalAssessment:
-    """Deterministically build the non-promissory payment readiness assessment."""
+    """Deterministically build the 3-state Final Assessment (Verified, Attention Required, Incomplete Evidence)."""
     summary = auth_ctx.summary
     if summary.documents_total == 0:
         return AgentFinalAssessment(
+            classification="Incomplete Evidence",
             readiness_status="Not established",
             reason="Required supporting evidence is unavailable. Upload the Purchase Order, Tax Invoice, Delivery Challan, and Goods Receipt Note to begin verification.",
             can_establish_readiness=False,
@@ -331,35 +616,48 @@ def _build_final_assessment(
     missing_core = [m.likely_document for m in summary.missing_evidence_items if m.issue_key.startswith("MISSING_DOC_")]
     if missing_core:
         return AgentFinalAssessment(
+            classification="Incomplete Evidence",
             readiness_status="Not established",
             reason=f"Missing mandatory supporting document(s): {', '.join(missing_core)}.",
             can_establish_readiness=False,
         )
     if not summary.has_verification_run:
         return AgentFinalAssessment(
+            classification="Incomplete Evidence",
             readiness_status="Not established",
             reason="Uploaded documents have not been cross-verified yet. Run Cross-Document Verification to evaluate consistency.",
             can_establish_readiness=False,
         )
     if auth_ctx.verification_is_stale:
         return AgentFinalAssessment(
+            classification="Attention Required",
             readiness_status="Not established (Verification Stale)",
             reason="Documents or extracted fields changed after the latest verification run. Re-run Cross-Document Verification before relying on prior results.",
             can_establish_readiness=False,
         )
-    if summary.open_findings_count > 0 or conclusion in {"Mismatch Detected", "Attention Required", "Incomplete Evidence"}:
+    if summary.open_findings_count > 0 or conclusion in {"Mismatch Detected", "Attention Required"}:
         return AgentFinalAssessment(
+            classification="Attention Required",
             readiness_status="Action required before payment follow-up",
             reason=f"{summary.open_findings_count} open verification finding(s) require resolution or supporting amendment proof.",
             can_establish_readiness=False,
         )
+    if conclusion == "Incomplete Evidence":
+        return AgentFinalAssessment(
+            classification="Incomplete Evidence",
+            readiness_status="Not established",
+            reason="Supporting evidence checks remain incomplete and require additional documents or extraction.",
+            can_establish_readiness=False,
+        )
     if summary.uncertain_fields:
         return AgentFinalAssessment(
+            classification="Attention Required",
             readiness_status="Human review required",
             reason=f"{len(summary.uncertain_fields)} extracted field(s) have low confidence and require human confirmation.",
             can_establish_readiness=False,
         )
     return AgentFinalAssessment(
+        classification="Verified",
         readiness_status="Ready for review",
         reason="All mandatory evidence documents are present and consistent under deterministic checks. Final settlement decisions remain subject to human and buyer review.",
         can_establish_readiness=True,
@@ -495,6 +793,12 @@ def _message_to_public(msg: AgentMessage) -> AgentMessagePublic:
         for item in raw_cards
         if isinstance(item, dict)
     ]
+    raw_missing = payload.get("missing_evidence_details") or []
+    missing_evidence_details = [
+        AgentMissingEvidenceItem.model_validate(item)
+        for item in raw_missing
+        if isinstance(item, dict)
+    ]
     raw_actions = payload.get("action_links") or []
     action_links = [
         AgentActionRecommendation.model_validate(item)
@@ -525,6 +829,12 @@ def _message_to_public(msg: AgentMessage) -> AgentMessagePublic:
         if isinstance(raw_risk, dict)
         else None
     )
+    raw_fin = payload.get("financial_impact")
+    financial_impact = (
+        AgentFinancialImpact.model_validate(raw_fin)
+        if isinstance(raw_fin, dict)
+        else None
+    )
     raw_final = payload.get("final_assessment")
     final_assessment = (
         AgentFinalAssessment.model_validate(raw_final)
@@ -553,10 +863,12 @@ def _message_to_public(msg: AgentMessage) -> AgentMessagePublic:
         checklist_items=list(payload.get("checklist_items") or []),
         transaction_snapshot=tx_snapshot,
         document_analyses=doc_analyses,
+        financial_impact=financial_impact,
         risk_assessment=risk_assessment,
         verification_conclusion=payload.get("verification_conclusion"),
         comparison_rows=comparison_rows,
         finding_cards=finding_cards,
+        missing_evidence_details=missing_evidence_details,
         action_links=action_links,
         final_assessment=final_assessment,
         relevant_sections=relevant_sections,
@@ -670,6 +982,29 @@ def run_agent_chat(
             .order_by(desc(AgentConversation.updated_at))
         )
 
+    evidence_fingerprint = _compute_evidence_fingerprint(auth_ctx)
+    if (
+        not payload.force_refresh
+        and not payload.new_conversation
+        and conversation is not None
+        and len(conversation.messages) >= 2
+    ):
+        prev_user = conversation.messages[-2]
+        prev_asst = conversation.messages[-1]
+        prev_fp = (prev_asst.structured_payload_json or {}).get("evidence_fingerprint")
+        if (
+            prev_user.role == "user"
+            and prev_asst.role == "assistant"
+            and prev_user.content == payload.question
+            and prev_fp == evidence_fingerprint
+        ):
+            return AgentChatResponse(
+                conversation_id=conversation.id,
+                transaction_id=auth_ctx.txn.id,
+                user_message=_message_to_public(prev_user),
+                assistant_message=_message_to_public(prev_asst),
+            )
+
     recent_history: list[dict[str, str]] = []
     if conversation is not None:
         for prev in conversation.messages[-6:]:
@@ -705,17 +1040,34 @@ def run_agent_chat(
         tx_snapshot, doc_analyses, risk_assessment, verification_conclusion = (
             _build_analytical_dossier(auth_ctx)
         )
+        financial_impact = _build_financial_impact(auth_ctx)
         final_assessment = _build_final_assessment(auth_ctx, verification_conclusion)
     else:
-        tx_snapshot, doc_analyses, risk_assessment, verification_conclusion = (
+        tx_snapshot, doc_analyses, financial_impact, risk_assessment, verification_conclusion = (
             None,
             [],
+            None,
             None,
             None,
         )
         final_assessment = None
 
     relevant_sections = _resolve_relevant_sections(payload.question, ai_payload, auth_ctx)
+    if (
+        include_analytical_dossier
+        and financial_impact is not None
+        and "financial_impact" not in relevant_sections
+        and ai_payload.response_mode == "analytical"
+    ):
+        relevant_sections.append("financial_impact")
+    missing_evidence_details = (
+        auth_ctx.summary.missing_evidence_items[:6]
+        if (
+            auth_ctx.summary.missing_evidence_items
+            and ("evidence_assessment" in relevant_sections or "limitations" in relevant_sections)
+        )
+        else []
+    )
 
     resolved_review_status = ai_payload.review_status
     if resolved_review_status is None:
@@ -778,13 +1130,16 @@ def run_agent_chat(
             "checklist_items": [str(item).strip() for item in ai_payload.checklist_items if str(item).strip()][:12],
             "transaction_snapshot": tx_snapshot.model_dump() if tx_snapshot else None,
             "document_analyses": [d.model_dump() for d in doc_analyses],
+            "financial_impact": financial_impact.model_dump() if financial_impact else None,
             "risk_assessment": risk_assessment.model_dump() if risk_assessment else None,
             "verification_conclusion": verification_conclusion,
             "comparison_rows": [row.model_dump() for row in comparison_rows],
             "finding_cards": [c.model_dump() for c in finding_cards],
+            "missing_evidence_details": [m.model_dump() for m in missing_evidence_details],
             "action_links": [a.model_dump() for a in action_links],
             "final_assessment": final_assessment.model_dump() if final_assessment else None,
             "relevant_sections": relevant_sections,
+            "evidence_fingerprint": evidence_fingerprint,
             "caveat": caveat,
         },
         citations_json=[c.model_dump() for c in grounded_citations],

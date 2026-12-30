@@ -8,10 +8,6 @@ import pymupdf
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
-from app.models.document import DocumentActivity
-from app.models.extraction import ExtractionReviewEvent
-from app.models.transaction import TransactionActivity
-from app.models.verification import VerificationRun
 from app.schemas.report import (
     ReportDocumentEntry,
     ReportTimelineEvent,
@@ -19,6 +15,7 @@ from app.schemas.report import (
 )
 from app.services.auth_service import SessionContext
 from app.services.readiness_service import _compute_live_readiness
+from app.services.timeline_service import build_unified_timeline_events
 
 
 def _build_timeline(
@@ -27,95 +24,23 @@ def _build_timeline(
     transaction_id: str,
     doc_ids: list[str] | None = None,
 ) -> list[ReportTimelineEvent]:
-    events: list[ReportTimelineEvent] = []
-
-    txn_acts = db.scalars(
-        select(TransactionActivity)
-        .where(
-            TransactionActivity.business_id == business_id,
-            TransactionActivity.transaction_id == transaction_id,
+    unified = build_unified_timeline_events(
+        db,
+        business_id=business_id,
+        transaction_id=transaction_id,
+        doc_ids=doc_ids,
+        limit=60,
+    )
+    return [
+        ReportTimelineEvent(
+            timestamp=ev.timestamp,
+            source="transaction" if ev.category == "followup" else ev.category,
+            event_type=ev.event_type,
+            actor=ev.actor,
+            summary=ev.summary,
         )
-        .order_by(desc(TransactionActivity.created_at))
-        .limit(40)
-    ).all()
-    for act in txn_acts:
-        events.append(
-            ReportTimelineEvent(
-                timestamp=act.created_at,
-                source="transaction",
-                event_type=act.action,
-                actor=act.actor_name_snapshot,
-                summary=act.summary,
-            )
-        )
-
-    doc_acts = db.scalars(
-        select(DocumentActivity)
-        .where(
-            DocumentActivity.business_id == business_id,
-            DocumentActivity.transaction_id == transaction_id,
-        )
-        .order_by(desc(DocumentActivity.created_at))
-        .limit(40)
-    ).all()
-    for da in doc_acts:
-        events.append(
-            ReportTimelineEvent(
-                timestamp=da.created_at,
-                source="document",
-                event_type=da.action,
-                actor=da.actor_name_snapshot,
-                summary=da.summary,
-            )
-        )
-
-    vruns = db.scalars(
-        select(VerificationRun)
-        .where(
-            VerificationRun.business_id == business_id,
-            VerificationRun.transaction_id == transaction_id,
-        )
-        .order_by(desc(VerificationRun.created_at))
-        .limit(20)
-    ).all()
-    for vr in vruns:
-        events.append(
-            ReportTimelineEvent(
-                timestamp=vr.completed_at or vr.created_at,
-                source="verification",
-                event_type="verification_run",
-                actor="Deterministic Verification Engine",
-                summary=(
-                    f"Verification finished ({vr.overall_status}): "
-                    f"{vr.passed_count} passed, {vr.failed_count} failed, "
-                    f"{vr.warning_count} warnings, {vr.missing_count} missing."
-                ),
-            )
-        )
-
-    if doc_ids:
-        rev_events = db.scalars(
-            select(ExtractionReviewEvent)
-            .where(
-                ExtractionReviewEvent.business_id == business_id,
-                ExtractionReviewEvent.document_id.in_(doc_ids),
-            )
-            .order_by(desc(ExtractionReviewEvent.created_at))
-            .limit(40)
-        ).all()
-        for re_ev in rev_events:
-            events.append(
-                ReportTimelineEvent(
-                    timestamp=re_ev.created_at,
-                    source="document",
-                    event_type=re_ev.action,
-                    actor=re_ev.actor_name_snapshot,
-                    summary=re_ev.summary,
-                )
-            )
-
-    events.sort(key=lambda e: e.timestamp, reverse=True)
-    return events[:60]
+        for ev in unified
+    ]
 
 
 def build_transaction_report(
@@ -249,10 +174,22 @@ def render_report_pdf_bytes(report: TransactionReportResponse) -> bytes:
         page.draw_line(pymupdf.Point(margin, y), pymupdf.Point(page_w - margin, y), color=border, width=0.8)
         y += 14
 
+    def _pdf_safe(text: str) -> str:
+        """Transliterate common Unicode punctuation/currency for PyMuPDF Base14 Helvetica rendering."""
+        return (
+            text.replace("₹", "Rs. ")
+            .replace("→", "->")
+            .replace("—", "-")
+            .replace("–", "-")
+            .replace("•", "*")
+            .replace("·", " | ")
+        )
+
     def write_wrapped(text: str, *, fontsize: float = 9.5, color: tuple = ink, indent: float = 0) -> None:
         nonlocal y
+        safe_text = _pdf_safe(text)
         chars = max(36, int(max_width_chars - indent / 5))
-        lines = textwrap.wrap(text, width=chars) or [""]
+        lines = textwrap.wrap(safe_text, width=chars) or [""]
         for line in lines:
             ensure_space(14)
             page.insert_text((margin + indent, y), line, fontsize=fontsize, color=color)
@@ -380,15 +317,22 @@ def render_report_pdf_bytes(report: TransactionReportResponse) -> bytes:
 
     # 6. Required Actions & Chronological Timeline
     write_section_title("6. Recommended Corrective Actions & Timeline")
-    for act in report.required_corrective_actions[:6]:
+    for act in report.required_corrective_actions[:12]:
         write_wrapped(f"- [{act.priority.upper()}] {act.title}: {act.reason}", indent=8)
 
     if report.timeline:
         write_wrapped("Recent Evidence & Audit Timeline:", color=navy)
-        for ev in report.timeline[:12]:
+        for ev in report.timeline[:25]:
             write_wrapped(
                 f"- {ev.timestamp.strftime('%Y-%m-%d %H:%M UTC')} [{ev.source}] {ev.summary} ({ev.actor})",
                 fontsize=8.5,
+                color=muted,
+                indent=8,
+            )
+        if len(report.timeline) > 25:
+            write_wrapped(
+                f"... and {len(report.timeline) - 25} earlier audit event(s) available in the JSON export.",
+                fontsize=8,
                 color=muted,
                 indent=8,
             )

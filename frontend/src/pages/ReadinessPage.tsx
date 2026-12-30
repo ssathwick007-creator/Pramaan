@@ -4,13 +4,13 @@ import {
   CheckCircle2,
   Clock,
   FileCheck2,
+  FileSearch,
   FileText,
   FolderKanban,
   RefreshCw,
   Search,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
   XCircle,
 } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
@@ -627,14 +627,14 @@ export function ReadinessPage() {
                   ) : null}
                   <Link
                     to={`/evidence-intelligence/${detail.transaction_id}`}
-                    className="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white px-3 text-xs font-bold text-[#142B55] hover:border-[#2563EB] hover:text-[#2563EB]"
+                    className="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-[#E2EAF3] bg-white px-3 text-xs font-semibold text-[#172B4D] hover:border-[#2563EB] hover:text-[#2563EB]"
                   >
-                    <Sparkles className="h-3.5 w-3.5 text-[#168C83]" aria-hidden="true" />
-                    <span>Ask Evidence Agent</span>
+                    <FileSearch className="h-3.5 w-3.5 text-[#0F9F9A]" aria-hidden="true" />
+                    <span>Open Evidence Analysis</span>
                   </Link>
                   <Link
                     to={`/transactions/${detail.transaction_id}`}
-                    className="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white px-3 text-xs font-bold text-[#142B55] hover:border-[#2563EB] hover:text-[#2563EB]"
+                    className="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-[#E2EAF3] bg-white px-3 text-xs font-semibold text-[#172B4D] hover:border-[#2563EB] hover:text-[#2563EB]"
                   >
                     <span>Open Transaction</span>
                     <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />

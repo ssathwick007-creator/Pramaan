@@ -13,12 +13,14 @@ from app.core.security import ensure_utc, utc_now
 from app.models import (
     Document,
     DocumentExtractionRun,
+    PaymentFollowUp,
     Transaction,
     TransactionActivity,
     User,
     VerificationRun,
 )
 from app.schemas.transaction import (
+    CurrencyValueTotal,
     DocumentProcessingBreakdown,
     SortOrder,
     TransactionActivityPublic,
@@ -636,18 +638,27 @@ def get_transaction_dashboard_analytics(
             pending_claims += 1
             incomplete_claims += 1
 
-    # Active document processing & review breakdown in batched queries
+    # Active document processing, core completeness, & review breakdown in batched queries
     doc_rows = db.execute(
-        select(Document.id, Document.transaction_id, Document.current_version_number).where(
+        select(
+            Document.id,
+            Document.transaction_id,
+            Document.current_version_number,
+            Document.category,
+        ).where(
             Document.business_id == business_id,
             Document.deleted_at.is_(None),
         )
     ).all()
-    doc_version_map = {str(did): int(ver) for did, _tid, ver in doc_rows}
+    doc_version_map = {str(did): int(ver) for did, _tid, ver, _cat in doc_rows}
     doc_count_by_txn: dict[str, int] = {}
-    for _did, tid, _ver in doc_rows:
+    core_cats_by_txn: dict[str, set[str]] = {}
+    _core_cats = {"purchase_order", "tax_invoice", "delivery_challan", "goods_receipt_note"}
+    for _did, tid, _ver, cat in doc_rows:
         s_tid = str(tid)
         doc_count_by_txn[s_tid] = doc_count_by_txn.get(s_tid, 0) + 1
+        if str(cat) in _core_cats:
+            core_cats_by_txn.setdefault(s_tid, set()).add(str(cat))
     latest_run_by_doc: dict[str, tuple[str, str]] = {}
     if doc_version_map:
         run_rows = db.execute(
@@ -705,6 +716,55 @@ def get_transaction_dashboard_analytics(
             )
         )
 
+    # Real per-currency claimed values, due-date exposure, core completeness %, and follow-up counts
+    today_date = now.date()
+    non_archived = [t for t in all_txns if t.status != "archived"]
+    currency_sums: dict[str, tuple[Decimal, int]] = {}
+    overdue_sums: dict[str, tuple[Decimal, int]] = {}
+    for t in non_archived:
+        amt = Decimal(t.claimed_amount)
+        cur_sum, cur_cnt = currency_sums.get(t.currency, (Decimal("0.00"), 0))
+        currency_sums[t.currency] = (cur_sum + amt, cur_cnt + 1)
+        if t.status == "active" and t.payment_due_date is not None and t.payment_due_date < today_date:
+            od_sum, od_cnt = overdue_sums.get(t.currency, (Decimal("0.00"), 0))
+            overdue_sums[t.currency] = (od_sum + amt, od_cnt + 1)
+
+    claimed_value_by_currency = [
+        CurrencyValueTotal(
+            currency=cur,
+            total_amount=_format_decimal(total_amt),
+            transaction_count=cnt,
+        )
+        for cur, (total_amt, cnt) in sorted(currency_sums.items())
+    ]
+    overdue_claimed_amount_by_currency = [
+        CurrencyValueTotal(
+            currency=cur,
+            total_amount=_format_decimal(total_amt),
+            transaction_count=cnt,
+        )
+        for cur, (total_amt, cnt) in sorted(overdue_sums.items())
+    ]
+
+    if non_archived:
+        completeness_ratio_sum = sum(
+            len(core_cats_by_txn.get(t.id, set())) / 4.0 for t in non_archived
+        )
+        evidence_completeness_pct = round((completeness_ratio_sum / len(non_archived)) * 100)
+    else:
+        evidence_completeness_pct = 0
+
+    fu_rows = db.execute(
+        select(PaymentFollowUp.status, PaymentFollowUp.next_reminder_date).where(
+            PaymentFollowUp.business_id == business_id,
+            PaymentFollowUp.status == "pending",
+        )
+    ).all()
+    pending_followups_count = len(fu_rows)
+    overdue_followups_count = sum(
+        1 for _st, rem_date in fu_rows if rem_date is not None and rem_date < today_date
+    )
+
     return TransactionDashboardAnalyticsResponse(
         range_key=range_key,
         total_claims=total_claims,
@@ -715,6 +775,11 @@ def get_transaction_dashboard_analytics(
         pending_claims=pending_claims,
         attention_claims=attention_claims,
         incomplete_claims=incomplete_claims,
+        claimed_value_by_currency=claimed_value_by_currency,
+        overdue_claimed_amount_by_currency=overdue_claimed_amount_by_currency,
+        evidence_completeness_pct=evidence_completeness_pct,
+        pending_followups_count=pending_followups_count,
+        overdue_followups_count=overdue_followups_count,
         document_processing=DocumentProcessingBreakdown(
             total=len(doc_version_map),
             extracted=extracted,

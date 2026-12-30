@@ -15,7 +15,9 @@ import {
   GitCompareArrows,
   Info,
   ListChecks,
+  Maximize2,
   MessageSquarePlus,
+  Minimize2,
   Play,
   RefreshCw,
   SearchCheck,
@@ -228,10 +230,12 @@ export function EvidenceIntelligencePage({
   const [showScrollToLatest, setShowScrollToLatest] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
   const [lastFailedQuestion, setLastFailedQuestion] = useState<string | null>(null);
+  const [isConversationExpanded, setIsConversationExpanded] = useState(false);
 
   const threadEndRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const loadRequestSeqRef = useRef(0);
+  const isSendingRef = useRef(false);
 
   useEffect(() => {
     if (!isDrawer) {
@@ -241,10 +245,10 @@ export function EvidenceIntelligencePage({
 
   // Keep drawer context synchronized if parent route transaction changes
   useEffect(() => {
-    if (initialTransactionId && initialTransactionId !== selectedTxnId) {
+    if (initialTransactionId) {
       setSelectedTxnId(initialTransactionId);
     }
-  }, [initialTransactionId, selectedTxnId]);
+  }, [initialTransactionId]);
 
   // Load workspace transactions for context switching
   useEffect(() => {
@@ -254,10 +258,14 @@ export function EvidenceIntelligencePage({
       .then((res) => {
         if (!active) return;
         setTransactions(res.items);
-        if (!selectedTxnId && selectFirstTransaction && res.items.length > 0) {
-          const firstId = res.items[0]?.id ?? "";
-          setSelectedTxnId(firstId);
-        }
+        setSelectedTxnId((prevId) => {
+          const existsInList = Boolean(prevId && res.items.some((t) => t.id === prevId));
+          if (existsInList) return prevId;
+          if (selectFirstTransaction && res.items.length > 0) {
+            return res.items[0]?.id ?? "";
+          }
+          return "";
+        });
       })
       .catch((err) => {
         if (!active) return;
@@ -274,7 +282,7 @@ export function EvidenceIntelligencePage({
     return () => {
       active = false;
     };
-  }, [selectFirstTransaction, selectedTxnId]);
+  }, [selectFirstTransaction]);
 
   const loadTransactionIntelligence = useCallback(async (txnId: string) => {
     const reqId = ++loadRequestSeqRef.current;
@@ -343,15 +351,16 @@ export function EvidenceIntelligencePage({
   }, []);
 
   useEffect(() => {
-    if (selectedTxnId) {
+    if (loadingTxns || !selectedTxnId) return;
+    if (transactions.length === 0 || transactions.some((t) => t.id === selectedTxnId)) {
       void loadTransactionIntelligence(selectedTxnId);
     }
-  }, [selectedTxnId, loadTransactionIntelligence]);
+  }, [loadingTxns, selectedTxnId, transactions, loadTransactionIntelligence]);
 
   useEffect(() => {
     threadEndRef.current?.scrollIntoView?.({ behavior: "smooth", block: "end" });
     setShowScrollToLatest(false);
-  }, [messages.length, isSending]);
+  }, [messages.length, isSending, isConversationExpanded]);
 
   const handleThreadScroll = () => {
     const el = scrollContainerRef.current;
@@ -372,10 +381,14 @@ export function EvidenceIntelligencePage({
     }
   };
 
-  const sendQuestion = async (rawQuestion: string) => {
+  const sendQuestion = async (
+    rawQuestion: string,
+    options?: { forceRefresh?: boolean },
+  ) => {
     const trimmed = rawQuestion.trim();
-    if (!trimmed || !selectedTxnId || isSending || !canWrite) return;
+    if (!trimmed || !selectedTxnId || isSending || isSendingRef.current || !canWrite) return;
 
+    isSendingRef.current = true;
     setIsSending(true);
     setChatError(null);
     setLastFailedQuestion(null);
@@ -388,13 +401,40 @@ export function EvidenceIntelligencePage({
         question: trimmed,
         conversation_id: isNewThreadPending ? null : conversationId,
         new_conversation: isNewThreadPending,
+        ...(options?.forceRefresh ? { force_refresh: true } : {}),
       });
       setConversationId(res.conversation_id);
       setIsNewThreadPending(false);
-      setMessages((prev) => [...prev, res.user_message, res.assistant_message]);
+      setMessages((prev) =>
+        prev.some((m) => m.id === res.assistant_message.id)
+          ? prev
+          : [...prev, res.user_message, res.assistant_message],
+      );
       setQuestionInput("");
-      const convRes = await listAgentConversations(selectedTxnId);
-      setConversations(convRes.conversations);
+      setConversations((prev) => {
+        const idx = prev.findIndex((c) => c.id === res.conversation_id);
+        if (idx === -1) {
+          const created: AgentConversationPublic = {
+            id: res.conversation_id,
+            transaction_id: res.transaction_id,
+            title: `${summary?.transaction_code ?? "Case"} Evidence Analysis`,
+            created_at: res.user_message.created_at,
+            updated_at: res.assistant_message.created_at,
+            messages: [res.user_message, res.assistant_message],
+          };
+          return [created, ...prev];
+        }
+        const existing = prev[idx]!;
+        const alreadyHas = existing.messages.some((m) => m.id === res.assistant_message.id);
+        const updated: AgentConversationPublic = {
+          ...existing,
+          updated_at: res.assistant_message.created_at,
+          messages: alreadyHas
+            ? existing.messages
+            : [...existing.messages, res.user_message, res.assistant_message],
+        };
+        return [updated, ...prev.filter((c) => c.id !== res.conversation_id)];
+      });
     } catch (err) {
       setLastFailedQuestion(trimmed);
       setChatError(
@@ -403,6 +443,7 @@ export function EvidenceIntelligencePage({
           : "Network or service error while contacting Evidence Intelligence.",
       );
     } finally {
+      isSendingRef.current = false;
       setIsSending(false);
     }
   };
@@ -438,10 +479,10 @@ export function EvidenceIntelligencePage({
   };
 
   const handleRegenerateForMessage = (assistantIdx: number) => {
-    if (!canWrite || isSending) return;
+    if (!canWrite || isSending || isSendingRef.current) return;
     for (let i = assistantIdx - 1; i >= 0; i--) {
       if (messages[i]?.role === "user" && messages[i]?.content.trim()) {
-        void sendQuestion(messages[i]!.content);
+        void sendQuestion(messages[i]!.content, { forceRefresh: true });
         return;
       }
     }
@@ -536,20 +577,30 @@ export function EvidenceIntelligencePage({
 
   const renderCopilotChatPanel = () => (
     <>
-      <Card className={`flex flex-col border-[#E3EAF2] bg-white ${isDrawer ? "min-h-0 flex-1 overflow-hidden" : ""}`}>
-        <CardHeader className="shrink-0 border-b border-[#E3EAF2] pb-3">
+      <Card
+        className={`flex flex-col border-[#E2EAF3] bg-white ${isDrawer
+          ? isConversationExpanded
+            ? "shrink-0"
+            : "min-h-0 flex-1 overflow-hidden"
+          : ""
+          }`}
+      >
+        <CardHeader className="shrink-0 border-b border-[#E2EAF3] bg-white pb-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0">
+            <div className="min-w-0 space-y-0.5">
               <div className="flex flex-wrap items-center gap-2">
-                <CardTitle className="text-sm sm:text-base text-[#17243A]">
+                <CardTitle className="text-sm sm:text-base text-[#172B4D]">
                   PRAMAAN Evidence Intelligence
                 </CardTitle>
                 {summary?.transaction_code ? (
                   <Badge tone="blue">{summary.transaction_code}</Badge>
                 ) : null}
+                {summary ? <EvidenceStatusBadge summary={summary} /> : null}
               </div>
-              <CardDescription className="text-xs text-[#667085]">
-                Your payment evidence and verification assistant.
+              <CardDescription className="text-xs text-[#64748B] truncate">
+                {summary
+                  ? `${summary.buyer_name} · Claimed ${formatCurrency(summary.claimed_amount, summary.currency)}`
+                  : "Payment evidence and verification analyst"}
               </CardDescription>
             </div>
 
@@ -570,7 +621,7 @@ export function EvidenceIntelligencePage({
                     setConversationId(found?.id ?? null);
                     setMessages(found?.messages ?? []);
                   }}
-                  className="h-8 rounded-lg border border-[#E3EAF2] bg-white px-2 text-xs font-semibold text-[#17243A]"
+                  className="h-8 rounded-lg border border-[#E2EAF3] bg-white px-2 text-xs font-semibold text-[#172B4D]"
                 >
                   {isNewThreadPending ? <option value="__new__">New Conversation</option> : null}
                   {conversations.map((conv, idx) => (
@@ -650,115 +701,150 @@ export function EvidenceIntelligencePage({
         </CardHeader>
 
         <CardContent
-          className={`relative flex flex-1 flex-col justify-between gap-3 pt-4 ${isDrawer ? "min-h-0 overflow-hidden" : ""
+          className={`relative flex flex-col justify-between gap-3 pt-4 ${isDrawer ? "min-h-0 flex-1 overflow-hidden" : ""
             }`}
         >
           {/* Zero-Evidence Honest Guidance Strip */}
           {summary && summary.documents_total === 0 ? (
-            <AlertBanner
-              tone="info"
-              title="No supporting documents uploaded yet"
-              description="Upload a Purchase Order, Tax Invoice, Delivery Challan, or Goods Receipt Note to unlock automated verification and document-level answers."
-              action={
-                <Link
-                  to={`/transactions/${summary.transaction_id}`}
-                  onClick={onNavigate}
-                  className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#2563EB] px-2.5 text-xs font-semibold text-white hover:bg-[#1D4ED8]"
-                >
-                  <Upload className="h-3 w-3" aria-hidden="true" />
-                  <span>Upload Docs</span>
-                </Link>
-              }
-            />
+            <div className="shrink-0">
+              <AlertBanner
+                tone="info"
+                title="No supporting documents uploaded yet"
+                description="Upload a Purchase Order, Tax Invoice, Delivery Challan, or Goods Receipt Note to run automated verification and document-level analysis."
+                action={
+                  <Link
+                    to={`/transactions/${summary.transaction_id}`}
+                    onClick={onNavigate}
+                    className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#2563EB] px-2.5 text-xs font-semibold text-white hover:bg-[#1D4ED8]"
+                  >
+                    <Upload className="h-3 w-3" aria-hidden="true" />
+                    <span>Upload Docs</span>
+                  </Link>
+                }
+              />
+            </div>
           ) : null}
 
-          {/* Scrollable Message Thread or Welcome Experience */}
+          {/* Conversation History Area with dedicated top-right vertical expand/collapse control */}
           <div
-            ref={scrollContainerRef}
-            onScroll={handleThreadScroll}
-            className={`space-y-4 overflow-y-auto pr-1 ${isDrawer ? "min-h-0 flex-1" : "max-h-[58vh] min-h-[340px]"
+            className={`relative flex flex-col rounded-xl border border-[#E2EAF3] bg-[#F5F9FE]/45 motion-safe:transition-[height,min-height,max-height] motion-safe:duration-200 ${isDrawer
+              ? isConversationExpanded
+                ? "h-[clamp(440px,66dvh,760px)] min-h-[420px] overflow-hidden"
+                : "min-h-0 flex-1 overflow-hidden"
+              : isConversationExpanded
+                ? "h-[clamp(520px,76dvh,880px)] min-h-[520px] overflow-hidden"
+                : "h-[clamp(320px,48dvh,500px)] min-h-[320px] overflow-hidden"
               }`}
           >
-            {messages.length === 0 ? (
-              <div className="space-y-4">
-                <div className="rounded-2xl border border-[#DBEAFE] bg-[#EFF6FF]/65 p-4 space-y-2">
-                  <div className="inline-flex items-center gap-1.5 rounded-full border border-[#DBEAFE] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#2563EB]">
-                    <Info className="h-3 w-3 text-[#2563EB]" aria-hidden="true" />
-                    <span>Context-Aware Copilot Ready</span>
-                  </div>
-                  <p className="text-sm font-medium leading-relaxed text-[#17243A]">
-                    Ask about {summary?.transaction_code ?? "this transaction"} to review missing documents, cross-document discrepancies, verification status, and recommended next actions.
-                  </p>
-                </div>
-
-                <div className="grid gap-2.5 sm:grid-cols-2">
-                  {starterCardsToRender.map(({ id, label, description, question, Icon, accent }) => (
-                    <button
-                      key={id}
-                      type="button"
-                      disabled={isSending || !canWrite}
-                      onClick={() => void sendQuestion(question)}
-                      className="group flex items-start gap-3 rounded-xl border border-[#E3EAF2] bg-white p-3 text-left transition-all duration-150 hover:border-[#2563EB]/45 hover:bg-[#F5F8FC] disabled:opacity-50 cursor-pointer"
-                    >
-                      <span
-                        className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${accent}`}
-                      >
-                        <Icon className="h-4 w-4" aria-hidden="true" />
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-[#17243A] group-hover:text-[#2563EB]">
-                          {label}
-                        </p>
-                        <p className="mt-0.5 text-[11px] leading-snug text-[#667085]">
-                          {description}
-                        </p>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <>
-                {messages.map((msg, idx) => {
-                  const isLatestAssistant =
-                    msg.role === "assistant" &&
-                    idx === messages.length - 1 &&
-                    canWrite;
-                  return (
-                    <CopilotMessageCard
-                      key={msg.id}
-                      msg={msg}
-                      onNavigate={onNavigate}
-                      onRegenerate={
-                        isLatestAssistant
-                          ? () => handleRegenerateForMessage(idx)
-                          : undefined
-                      }
-                      isRegenerating={isSending}
-                    />
-                  );
-                })}
-              </>
-            )}
-
-            {isSending ? (
-              <div
-                role="status"
-                aria-live="polite"
-                className="rounded-2xl border border-[#DBEAFE] bg-[#F5F8FC] p-4 space-y-2.5"
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#E2EAF3] bg-white px-3 py-2">
+              <span className="text-[11px] font-bold uppercase tracking-[0.06em] text-[#64748B]">
+                Conversation History{messages.length > 0 ? ` (${messages.length})` : ""}
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsConversationExpanded((prev) => !prev)}
+                aria-label={
+                  isConversationExpanded ? "Collapse conversation" : "Expand conversation"
+                }
+                aria-pressed={isConversationExpanded}
+                title={isConversationExpanded ? "Collapse conversation" : "Expand conversation"}
+                className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#E2EAF3] bg-white px-2 text-[11px] font-semibold text-[#64748B] transition-colors hover:border-[#2563EB]/40 hover:bg-[#EDF5FC] hover:text-[#2563EB] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] cursor-pointer"
               >
-                <div className="flex items-center gap-2 text-xs font-semibold text-[#17243A]">
-                  <RefreshCw className="h-3.5 w-3.5 animate-spin text-[#2563EB]" aria-hidden="true" />
-                  <span>
-                    Analyzing transaction documents, verification findings, and readiness checks…
-                  </span>
-                </div>
-                <Skeleton className="h-4 w-3/4 rounded" />
-                <Skeleton className="h-4 w-1/2 rounded" />
-              </div>
-            ) : null}
+                {isConversationExpanded ? (
+                  <Minimize2 className="h-3.5 w-3.5 text-[#2563EB]" aria-hidden="true" />
+                ) : (
+                  <Maximize2 className="h-3.5 w-3.5 text-[#2563EB]" aria-hidden="true" />
+                )}
+                <span>{isConversationExpanded ? "Collapse" : "Expand"}</span>
+              </button>
+            </div>
 
-            <div ref={threadEndRef} />
+            <div
+              ref={scrollContainerRef}
+              onScroll={handleThreadScroll}
+              className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain scroll-smooth p-3 sm:p-4"
+            >
+              {messages.length === 0 ? (
+                <div className="space-y-4">
+                  <div className="rounded-xl border border-[#E2EAF3] bg-[#F5F9FE] p-4 space-y-2">
+                    <div className="inline-flex items-center gap-1.5 rounded-full border border-[#DBEAFE] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#2563EB]">
+                      <Info className="h-3 w-3 text-[#2563EB]" aria-hidden="true" />
+                      <span>Evidence Analysis Ready</span>
+                    </div>
+                    <p className="text-sm font-medium leading-relaxed text-[#172B4D]">
+                      Ask about {summary?.transaction_code ?? "this transaction"} to review missing documents, cross-document discrepancies, verification status, and recommended next actions.
+                    </p>
+                  </div>
+
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    {starterCardsToRender.map(({ id, label, description, question, Icon, accent }) => (
+                      <button
+                        key={id}
+                        type="button"
+                        disabled={isSending || !canWrite}
+                        onClick={() => void sendQuestion(question)}
+                        className="group flex items-start gap-3 rounded-xl border border-[#E2EAF3] bg-white p-3 text-left transition-all duration-150 hover:border-[#2563EB]/45 hover:bg-[#F5F9FE] disabled:opacity-50 cursor-pointer"
+                      >
+                        <span
+                          className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${accent}`}
+                        >
+                          <Icon className="h-4 w-4" aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-[#172B4D] group-hover:text-[#2563EB]">
+                            {label}
+                          </p>
+                          <p className="mt-0.5 text-[11px] leading-snug text-[#64748B]">
+                            {description}
+                          </p>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {messages.map((msg, idx) => {
+                    const isLatestAssistant =
+                      msg.role === "assistant" &&
+                      idx === messages.length - 1 &&
+                      canWrite;
+                    return (
+                      <CopilotMessageCard
+                        key={msg.id}
+                        msg={msg}
+                        onNavigate={onNavigate}
+                        onRegenerate={
+                          isLatestAssistant
+                            ? () => handleRegenerateForMessage(idx)
+                            : undefined
+                        }
+                        isRegenerating={isSending}
+                      />
+                    );
+                  })}
+                </>
+              )}
+
+              {isSending ? (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="rounded-2xl border border-[#DBEAFE] bg-[#F5F8FC] p-4 space-y-2.5"
+                >
+                  <div className="flex items-center gap-2 text-xs font-semibold text-[#17243A]">
+                    <RefreshCw className="h-3.5 w-3.5 animate-spin text-[#2563EB]" aria-hidden="true" />
+                    <span>
+                      Analyzing transaction documents, verification findings, and readiness checks…
+                    </span>
+                  </div>
+                  <Skeleton className="h-4 w-3/4 rounded" />
+                  <Skeleton className="h-4 w-1/2 rounded" />
+                </div>
+              ) : null}
+
+              <div ref={threadEndRef} />
+            </div>
           </div>
 
           {showScrollToLatest ? (
@@ -774,65 +860,101 @@ export function EvidenceIntelligencePage({
             </div>
           ) : null}
 
-          {chatError ? (
-            <AlertBanner
-              tone="error"
-              title={
-                chatError.toLowerCase().includes("api key") || chatError.toLowerCase().includes("unavailable")
-                  ? "AI provider temporarily unavailable"
-                  : "Unable to generate Evidence Intelligence response"
-              }
-              description={chatError}
-              action={
-                lastFailedQuestion ? (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => void sendQuestion(lastFailedQuestion)}
-                  >
-                    Retry Question
-                  </Button>
-                ) : undefined
-              }
-            />
-          ) : null}
+          <div
+            className={`shrink-0 space-y-2.5 ${isDrawer && isConversationExpanded ? "sticky bottom-0 z-10 bg-white pt-1" : ""
+              }`}
+          >
+            {chatError ? (
+              <AlertBanner
+                tone="error"
+                title={(() => {
+                  const lower = chatError.toLowerCase();
+                  if (lower.includes("quota")) return "AI service quota exceeded";
+                  if (lower.includes("rate limit")) return "AI service rate limit reached";
+                  if (lower.includes("expired") || lower.includes("revoked") || lower.includes("invalid")) {
+                    return "AI provider credentials invalid or expired";
+                  }
+                  if (lower.includes("timed out") || lower.includes("reach")) {
+                    return "AI request timed out or interrupted";
+                  }
+                  if (lower.includes("unavailable") || lower.includes("not configured") || lower.includes("api key")) {
+                    return "AI provider temporarily unavailable";
+                  }
+                  return "Unable to generate Evidence Intelligence response";
+                })()}
+                description={chatError}
+                action={
+                  lastFailedQuestion ? (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={isSending}
+                      onClick={() => void sendQuestion(lastFailedQuestion)}
+                    >
+                      {isSending ? "Retrying…" : "Retry Question"}
+                    </Button>
+                  ) : undefined
+                }
+              />
+            ) : null}
 
-          {/* Fixed Multi-line Input Box */}
-          {canWrite ? (
-            <form onSubmit={handleSubmit} className="shrink-0 space-y-2 border-t border-[#E3EAF2] pt-3">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-                <textarea
-                  rows={2}
-                  value={questionInput}
-                  onChange={(e) => setQuestionInput(e.target.value)}
-                  onKeyDown={handleTextareaKeyDown}
-                  disabled={isSending}
-                  maxLength={1500}
-                  placeholder="Ask about missing documents, discrepancies, verification status, or next steps…"
-                  aria-label="Ask Evidence Intelligence question"
-                  className="max-h-32 min-h-11 flex-1 resize-y rounded-xl border border-[#E3EAF2] bg-white px-3.5 py-2.5 text-sm text-[#17243A] placeholder:text-[#98A2B3] focus:border-[#2563EB] focus:outline-none focus:ring-3 focus:ring-[#2563EB]/15"
-                />
-                <Button
-                  type="submit"
-                  disabled={isSending || !questionInput.trim()}
-                  className="sm:h-11"
-                >
-                  <Send className="h-4 w-4" aria-hidden="true" />
-                  <span>{isSending ? "Analyzing…" : "Ask Copilot"}</span>
-                </Button>
+            {/* Follow-up prompt pills when conversation is active */}
+            {messages.length > 0 && canWrite && suggestions.length > 0 ? (
+              <div
+                aria-label="Follow-up questions"
+                className="flex flex-wrap items-center gap-1.5 border-t border-[#E2EAF3] pt-2.5"
+              >
+                {suggestions.slice(0, 3).map((chip) => (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    disabled={isSending}
+                    onClick={() => void sendQuestion(chip.question)}
+                    className="rounded-full border border-[#DBEAFE] bg-[#EDF5FC] px-2.5 py-1 text-[11px] font-semibold text-[#2563EB] transition-colors hover:border-[#2563EB]/45 hover:bg-white disabled:opacity-50 cursor-pointer"
+                  >
+                    {chip.label}
+                  </button>
+                ))}
               </div>
-              <p className="text-[11px] text-[#667085]">
-                Press <kbd className="rounded border border-[#E3EAF2] bg-[#F5F8FC] px-1 font-mono text-[10px]">Enter</kbd> to send, <kbd className="rounded border border-[#E3EAF2] bg-[#F5F8FC] px-1 font-mono text-[10px]">Shift+Enter</kbd> for a new line.
-              </p>
-            </form>
-          ) : (
-            <AlertBanner
-              tone="info"
-              title="Read-only workspace role"
-              description="You can inspect evidence summaries and existing explanations. Owner or Admin access is required to submit new questions."
-            />
-          )}
+            ) : null}
+
+            {/* Fixed Multi-line Input Box */}
+            {canWrite ? (
+              <form onSubmit={handleSubmit} className="shrink-0 space-y-2 border-t border-[#E2EAF3] pt-3">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                  <textarea
+                    rows={2}
+                    value={questionInput}
+                    onChange={(e) => setQuestionInput(e.target.value)}
+                    onKeyDown={handleTextareaKeyDown}
+                    disabled={isSending}
+                    maxLength={1500}
+                    placeholder="Ask about missing documents, discrepancies, verification status, or next steps…"
+                    aria-label="Ask Evidence Intelligence question"
+                    className="max-h-32 min-h-11 flex-1 resize-y rounded-xl border border-[#E2EAF3] bg-white px-3.5 py-2.5 text-sm text-[#172B4D] placeholder:text-[#94A3B8] focus:border-[#2563EB] focus:outline-none focus:ring-3 focus:ring-[#2563EB]/15"
+                  />
+                  <Button
+                    type="submit"
+                    disabled={isSending || !questionInput.trim()}
+                    className="sm:h-11"
+                  >
+                    <Send className="h-4 w-4" aria-hidden="true" />
+                    <span>{isSending ? "Analyzing…" : "Analyze"}</span>
+                  </Button>
+                </div>
+                <p className="text-[11px] text-[#64748B]">
+                  Press <kbd className="rounded border border-[#E2EAF3] bg-[#F5F9FE] px-1 font-mono text-[10px]">Enter</kbd> to send, <kbd className="rounded border border-[#E2EAF3] bg-[#F5F9FE] px-1 font-mono text-[10px]">Shift+Enter</kbd> for a new line.
+                </p>
+              </form>
+            ) : (
+              <AlertBanner
+                tone="info"
+                title="Read-only workspace role"
+                description="You can inspect evidence summaries and existing explanations. Owner or Admin access is required to submit new questions."
+              />
+            )}
+          </div>
         </CardContent>
       </Card>
 
@@ -1220,35 +1342,35 @@ export function EvidenceIntelligencePage({
             {verificationFeedback ? (
               <AlertBanner tone="success" title={verificationFeedback} />
             ) : null}
-              <div className="flex flex-wrap gap-2">
-                {hasMissingCats ? (
-                  <Link
-                    to={`/transactions/${s.transaction_id}`}
-                    onClick={onNavigate}
-                    className="inline-flex h-8.5 items-center gap-1.5 rounded-lg bg-[#2563EB] px-3 text-xs font-semibold text-white hover:bg-[#1D4ED8]"
-                  >
-                    <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Upload Missing Document</span>
-                  </Link>
-                ) : null}
+            <div className="flex flex-wrap gap-2">
+              {hasMissingCats ? (
                 <Link
                   to={`/transactions/${s.transaction_id}`}
                   onClick={onNavigate}
+                  className="inline-flex h-8.5 items-center gap-1.5 rounded-lg bg-[#2563EB] px-3 text-xs font-semibold text-white hover:bg-[#1D4ED8]"
+                >
+                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Upload Missing Document</span>
+                </Link>
+              ) : null}
+              <Link
+                to={`/transactions/${s.transaction_id}`}
+                onClick={onNavigate}
+                className="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-[#E2EAF3] bg-white px-3 text-xs font-semibold text-[#172B4D] hover:bg-[#EDF5FC]"
+              >
+                <FolderKanban className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Open Transaction</span>
+              </Link>
+              {primaryReviewDoc ? (
+                <Link
+                  to={primaryReviewDoc.review_url}
+                  onClick={onNavigate}
                   className="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-[#E2EAF3] bg-white px-3 text-xs font-semibold text-[#172B4D] hover:bg-[#EDF5FC]"
                 >
-                  <FolderKanban className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Open Transaction</span>
+                  <FileCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Review Extraction</span>
                 </Link>
-                {primaryReviewDoc ? (
-                  <Link
-                    to={primaryReviewDoc.review_url}
-                    onClick={onNavigate}
-                    className="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-[#E2EAF3] bg-white px-3 text-xs font-semibold text-[#172B4D] hover:bg-[#EDF5FC]"
-                  >
-                    <FileCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Review Extraction</span>
-                  </Link>
-                ) : null}
+              ) : null}
               {canWrite ? (
                 <Button
                   type="button"
@@ -1306,7 +1428,10 @@ export function EvidenceIntelligencePage({
   // Streamlined Drawer Layout
   if (isDrawer) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <div
+        className={`flex min-h-0 flex-1 flex-col gap-3 ${isConversationExpanded ? "overflow-y-auto pr-0.5" : ""
+          }`}
+      >
         {/* Compact Transaction Selector + Mode Toggle */}
         <div className="shrink-0 space-y-2.5">
           <div className="flex flex-wrap items-center gap-2">
@@ -1379,7 +1504,7 @@ export function EvidenceIntelligencePage({
                   : "text-[#64748B] hover:text-[#172B4D]"
                   }`}
               >
-                Copilot Chat
+                Case Analysis
               </button>
               <button
                 type="button"
@@ -1485,7 +1610,7 @@ export function EvidenceIntelligencePage({
   return (
     <div className="space-y-6">
       {/* A. Page Header & Transaction Selector */}
-      <div className="rounded-2xl border border-[#E2EAF3] bg-white p-5 sm:p-6 pramaan-evidence-grid shadow-[0_1px_3px_rgba(37,99,235,0.05)]">
+      <div className="rounded-2xl border border-[#E2EAF3] bg-white p-5 sm:p-6 shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-start gap-3.5">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#DBEAFE] bg-[#EDF5FC] text-[#2563EB]">
@@ -1493,13 +1618,13 @@ export function EvidenceIntelligencePage({
             </div>
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="text-xl sm:text-2xl font-extrabold tracking-[-0.02em] text-[#17243A]">
+                <h1 className="text-xl sm:text-2xl font-extrabold tracking-[-0.02em] text-[#172B4D]">
                   PRAMAAN Evidence Intelligence
                 </h1>
                 {currentTxnOption ? <TransactionStatusBadge status={currentTxnOption.status} /> : null}
               </div>
-              <p className="max-w-2xl text-sm text-[#667085]">
-                Your payment evidence and verification assistant.
+              <p className="max-w-2xl text-sm text-[#64748B]">
+                Review verification findings, missing documents, and cross-document discrepancies for each claim.
               </p>
             </div>
           </div>

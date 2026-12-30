@@ -73,6 +73,10 @@ def create_app() -> FastAPI:
         duration_ms = round((time.perf_counter() - started) * 1000.0, 2)
         runtime_metrics.record_response(response.status_code, duration_ms=duration_ms)
         response.headers["X-Request-ID"] = request_id
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
         # Log route path & timing only; never log cookies, auth headers, keys, or request bodies
         logger.info(
             "req_id=%s method=%s path=%s status=%s duration_ms=%s",

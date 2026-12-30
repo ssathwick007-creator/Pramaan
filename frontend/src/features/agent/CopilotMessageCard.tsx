@@ -15,6 +15,7 @@ import {
   EvidenceStatusTable,
   ExecutiveSummaryCard,
   FinalAssessmentCard,
+  FinancialImpactCard,
   FindingCard,
   RecommendationCard,
   RiskAssessmentCard,
@@ -83,9 +84,12 @@ export function CopilotMessageCard({
     if (msg.recommended_next_steps.length > 0) {
       parts.push(`Recommended Actions:\n- ${msg.recommended_next_steps.join("\n- ")}`);
     }
+    if (msg.financial_impact) {
+      parts.push(`Financial Impact:\n${msg.financial_impact.summary}`);
+    }
     if (msg.final_assessment) {
       parts.push(
-        `Final Assessment:\nPayment readiness: ${msg.final_assessment.readiness_status} — ${msg.final_assessment.reason}`,
+        `Final Assessment:\n${msg.final_assessment.classification ? `${msg.final_assessment.classification} · ` : ""}Payment readiness: ${msg.final_assessment.readiness_status} — ${msg.final_assessment.reason}`,
       );
     }
     try {
@@ -116,6 +120,7 @@ export function CopilotMessageCard({
 
   const verifiedFacts = msg.verified_facts ?? [];
   const findingCards = msg.finding_cards ?? [];
+  const missingEvidenceDetails = msg.missing_evidence_details ?? [];
   const actionLinks = msg.action_links ?? [];
   const comparisonRows = msg.comparison_rows ?? [];
   const checklistItems = msg.checklist_items ?? [];
@@ -132,8 +137,14 @@ export function CopilotMessageCard({
   const showEvidenceTable =
     (docAnalyses.length > 0 && shouldShow("evidence_assessment")) ||
     (comparisonRows.length > 0 && (shouldShow("evidence_assessment") || shouldShow("discrepancies")));
+  const showMissingEvidence =
+    missingEvidenceDetails.length > 0 &&
+    (shouldShow("evidence_assessment") || shouldShow("limitations"));
   const showFindings =
     findingCards.length > 0 && (shouldShow("key_findings") || shouldShow("discrepancies"));
+  const showFinancialImpact =
+    Boolean(msg.financial_impact) &&
+    (shouldShow("financial_impact") || shouldShow("discrepancies") || sectionSet === null);
   const showRisk = Boolean(msg.risk_assessment) && shouldShow("risk_assessment");
   const showRecommendations =
     shouldShow("recommended_actions") &&
@@ -142,11 +153,11 @@ export function CopilotMessageCard({
     Boolean(msg.final_assessment) && shouldShow("final_assessment");
 
   return (
-    <article className="mr-1 rounded-2xl border border-[#E3EAF2] bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(23,36,58,0.04)] space-y-3.5">
+    <article className="mr-1 rounded-2xl border border-[#E2EAF3] bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] space-y-3.5">
       {/* Assistant Metadata Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E3EAF2] pb-2.5 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2EAF3] pb-2.5 text-xs">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="font-bold text-[#17243A] mr-1">
+          <span className="font-bold text-[#172B4D] mr-1">
             PRAMAAN Evidence Intelligence
           </span>
           {msg.evidence_status === "grounded" ? (
@@ -171,7 +182,7 @@ export function CopilotMessageCard({
         </div>
 
         <div className="flex items-center gap-1.5">
-          <span className="text-[11px] text-[#667085] tabular-nums mr-1">
+          <span className="text-[11px] text-[#64748B] tabular-nums mr-1">
             <Clock className="mr-1 inline h-3 w-3" aria-hidden="true" />
             {formatDateTime(msg.created_at)}
           </span>
@@ -181,7 +192,7 @@ export function CopilotMessageCard({
               disabled={isRegenerating}
               onClick={onRegenerate}
               aria-label="Regenerate response"
-              className="inline-flex items-center gap-1 rounded-lg border border-[#E3EAF2] bg-[#F5F8FC] px-2 py-1 text-[11px] font-semibold text-[#667085] transition-colors hover:border-[#2563EB]/40 hover:bg-white hover:text-[#2563EB] disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-lg border border-[#E2EAF3] bg-[#F5F9FE] px-2 py-1 text-[11px] font-semibold text-[#64748B] transition-colors hover:border-[#2563EB]/40 hover:bg-white hover:text-[#2563EB] disabled:opacity-50 cursor-pointer"
             >
               <RotateCcw className="h-3 w-3" aria-hidden="true" />
               <span>Regenerate</span>
@@ -191,12 +202,12 @@ export function CopilotMessageCard({
             type="button"
             onClick={() => void handleCopy()}
             aria-label="Copy response"
-            className="inline-flex items-center gap-1 rounded-lg border border-[#E3EAF2] bg-[#F5F8FC] px-2 py-1 text-[11px] font-semibold text-[#667085] transition-colors hover:bg-white hover:text-[#17243A] cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-lg border border-[#E2EAF3] bg-[#F5F9FE] px-2 py-1 text-[11px] font-semibold text-[#64748B] transition-colors hover:bg-white hover:text-[#172B4D] cursor-pointer"
           >
             {copied ? (
               <>
-                <Check className="h-3 w-3 text-[#168C83]" aria-hidden="true" />
-                <span className="text-[#168C83]">Copied</span>
+                <Check className="h-3 w-3 text-[#0F9F9A]" aria-hidden="true" />
+                <span className="text-[#0F9F9A]">Copied</span>
               </>
             ) : (
               <>
@@ -223,26 +234,7 @@ export function CopilotMessageCard({
         />
       ) : null}
 
-      {/* 3. Key Findings */}
-      {showFindings ? (
-        <section aria-label="Key Findings" className="space-y-2">
-          <p className="text-[11px] font-bold uppercase tracking-[0.06em] text-[#667085]">
-            Key Findings
-          </p>
-          <div className="space-y-2">
-            {findingCards.map((card, idx) => (
-              <FindingCard
-                key={card.rule_code}
-                card={card}
-                defaultExpanded={idx < 2}
-                onNavigate={onNavigate}
-              />
-            ))}
-          </div>
-        </section>
-      ) : null}
-
-      {/* 4. Evidence Assessment & Cross-Document Comparison */}
+      {/* 3. Document Summary & Cross-Document Comparison */}
       {showEvidenceTable ? (
         <EvidenceStatusTable
           documentAnalyses={shouldShow("evidence_assessment") ? docAnalyses : []}
@@ -253,7 +245,51 @@ export function CopilotMessageCard({
         />
       ) : null}
 
-      {/* 5. Risk Assessment */}
+      {/* 4. Verification Results */}
+      {showFindings ? (
+        <section aria-label="Verification Results" className="space-y-2">
+          <p className="text-[11px] font-bold uppercase tracking-[0.06em] text-[#64748B]">
+            Verification Results
+          </p>
+          <div className="space-y-2">
+            {findingCards.map((card, idx) => (
+              <FindingCard
+                key={card.rule_code}
+                card={card}
+                defaultExpanded={idx < 3}
+                onNavigate={onNavigate}
+              />
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {/* Missing Evidence (Explicit missing docs & rationale) */}
+      {showMissingEvidence ? (
+        <section
+          aria-label="Missing Evidence"
+          className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB]/65 p-3.5 text-xs space-y-2"
+        >
+          <p className="text-[11px] font-bold uppercase tracking-[0.06em] text-[#B45309]">
+            Missing Evidence
+          </p>
+          <ul className="space-y-1.5">
+            {missingEvidenceDetails.map((item) => (
+              <li key={item.issue_key} className="leading-snug text-[#172B4D]">
+                <span className="font-bold">{item.title}: </span>
+                <span className="text-[#475569]">{item.why_required}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {/* 5. Financial Impact */}
+      {showFinancialImpact && msg.financial_impact ? (
+        <FinancialImpactCard impact={msg.financial_impact} />
+      ) : null}
+
+      {/* 6. Risk Assessment */}
       {showRisk && msg.risk_assessment ? (
         <RiskAssessmentCard risk={msg.risk_assessment} />
       ) : null}

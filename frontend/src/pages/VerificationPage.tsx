@@ -9,7 +9,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   AlertBanner,
   Badge,
@@ -24,6 +24,7 @@ import {
   type TableColumn,
 } from "@/components/ui";
 import { useAuth } from "@/features/auth/AuthContext";
+import { EvidenceRiskRadarPanel } from "@/features/verification/EvidenceRiskRadarPanel";
 import { VerificationOverallBadge } from "@/features/verification/VerificationStatusBadge";
 import {
   ApiRequestError,
@@ -42,6 +43,8 @@ type StatusFilter = "all" | "unverified" | VerificationOverallStatus;
 export function VerificationPage() {
   const { membershipRole } = useAuth();
   const canWrite = membershipRole === "owner" || membershipRole === "admin";
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = searchParams.get("tab") === "radar" ? "radar" : "queue";
 
   const [overview, setOverview] = useState<VerificationOverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -223,23 +226,60 @@ export function VerificationPage() {
     <div className="space-y-6">
       {/* Header */}
       <div className="rounded-2xl border border-[#E2EAF3] bg-white p-5 sm:p-6 shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
-        <div className="flex items-start gap-3.5">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#0F9F9A]/25 bg-[#E6F7F6] text-[#0F9F9A]">
-            <ProductIcon name="verification" className="h-[22px] w-[22px]" />
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-start gap-3.5">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#0F9F9A]/25 bg-[#E6F7F6] text-[#0F9F9A]">
+              <ProductIcon name="verification" className="h-[22px] w-[22px]" />
+            </div>
+            <div className="space-y-1">
+              <h2 className="text-lg sm:text-xl font-extrabold tracking-[-0.02em] text-[#172B4D]">
+                Cross-Document Verification &amp; Risk Radar
+              </h2>
+              <p className="max-w-3xl text-xs sm:text-sm text-[#64748B]">
+                Compare Purchase Orders, Tax Invoices, cumulative Delivery Challans, and Goods Receipt
+                Notes with decimal arithmetic, risk radar categorization, and payment delay blockers.
+              </p>
+            </div>
           </div>
-          <div className="space-y-1">
-            <h2 className="text-lg sm:text-xl font-extrabold tracking-[-0.02em] text-[#172B4D]">
-              Cross-Document Verification
-            </h2>
-            <p className="max-w-3xl text-xs sm:text-sm text-[#64748B]">
-              Compare Purchase Orders, Tax Invoices, cumulative Delivery Challans, and Goods Receipt
-              Notes with decimal arithmetic and exact document citations.
-            </p>
+
+          <div
+            className="inline-flex rounded-xl border border-[#E2EAF3] bg-[#F5F9FE] p-1 self-start lg:self-auto"
+            role="group"
+            aria-label="Verification workspace views"
+          >
+            <button
+              type="button"
+              aria-pressed={activeTab === "queue"}
+              onClick={() => setSearchParams({})}
+              className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                activeTab === "queue"
+                  ? "bg-white text-[#2563EB] shadow-xs"
+                  : "text-[#64748B] hover:text-[#172B4D]"
+              }`}
+            >
+              Verification Queue
+            </button>
+            <button
+              type="button"
+              aria-pressed={activeTab === "radar"}
+              onClick={() => setSearchParams({ tab: "radar" })}
+              className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                activeTab === "radar"
+                  ? "bg-white text-[#2563EB] shadow-xs"
+                  : "text-[#64748B] hover:text-[#172B4D]"
+              }`}
+            >
+              Risk Radar &amp; Delay Intelligence
+            </button>
           </div>
         </div>
       </div>
 
-      {notice ? <AlertBanner tone="success" title={notice} /> : null}
+      {activeTab === "radar" ? (
+        <EvidenceRiskRadarPanel />
+      ) : (
+        <>
+          {notice ? <AlertBanner tone="success" title={notice} /> : null}
       {error ? (
         <AlertBanner
           tone="error"
@@ -359,7 +399,7 @@ export function VerificationPage() {
               action={
                 <Link
                   to="/transactions"
-                  className="inline-flex h-9 items-center justify-center rounded-lg bg-[#142B55] px-4 text-xs font-semibold text-white"
+                  className="inline-flex h-9 items-center justify-center rounded-lg bg-[#2563EB] px-4 text-xs font-semibold text-white hover:bg-[#1D4ED8]"
                 >
                   Open Transactions
                 </Link>
@@ -381,18 +421,18 @@ export function VerificationPage() {
                 {filteredItems.map((row) => (
                   <div
                     key={row.transaction_id}
-                    className="rounded-xl border border-[#E3E8EF] bg-[#F8FAFC] p-4 space-y-2.5 text-xs"
+                    className="rounded-xl border border-[#E2EAF3] bg-[#F5F9FE] p-4 space-y-2.5 text-xs"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <Link
                           to={`/transactions/${row.transaction_id}`}
-                          className="font-mono font-bold text-[#142B55]"
+                          className="font-mono font-bold text-[#2563EB] hover:underline"
                         >
                           {row.transaction_code}
                         </Link>
-                        <p className="font-semibold text-[#17243A]">{row.transaction_title}</p>
-                        <p className="text-[#667085]">{row.buyer_name}</p>
+                        <p className="font-semibold text-[#172B4D]">{row.transaction_title}</p>
+                        <p className="text-[#64748B]">{row.buyer_name}</p>
                       </div>
                       {row.latest_run ? (
                         <VerificationOverallBadge status={row.latest_run.overall_status} />
@@ -400,14 +440,14 @@ export function VerificationPage() {
                         <Badge tone="neutral">Not Verified</Badge>
                       )}
                     </div>
-                    <div className="flex items-center justify-between text-[#667085] tabular-nums">
+                    <div className="flex items-center justify-between text-[#64748B] tabular-nums">
                       <span>{formatCurrency(row.claimed_amount, row.currency)}</span>
                       <span>
                         {row.extracted_document_count}/{row.document_count} extracted
                       </span>
                     </div>
                     {row.latest_run ? (
-                      <p className="text-[11px] text-[#667085]">
+                      <p className="text-[11px] text-[#64748B]">
                         Last run: {formatDateTime(row.latest_run.created_at)}
                       </p>
                     ) : null}
@@ -430,7 +470,7 @@ export function VerificationPage() {
                       ) : null}
                       <Link
                         to={`/transactions/${row.transaction_id}`}
-                        className="inline-flex h-8.5 items-center gap-1 rounded-lg border border-[#E3E8EF] bg-white px-3 text-xs font-semibold text-[#17243A]"
+                        className="inline-flex h-8.5 items-center gap-1 rounded-lg border border-[#E2EAF3] bg-white px-3 text-xs font-semibold text-[#172B4D] hover:bg-[#EDF5FC]"
                       >
                         Workspace
                       </Link>
@@ -442,6 +482,8 @@ export function VerificationPage() {
           )}
         </CardContent>
       </Card>
+        </>
+      )}
     </div>
   );
 }

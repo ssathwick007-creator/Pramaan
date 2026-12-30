@@ -895,3 +895,108 @@ class Phase35EvidenceAgentTests(unittest.TestCase):
             self.assertEqual(no_key_res.status_code, 503)
         finally:
             self._settings.gemini_api_key = orig_key
+
+    def test_unchanged_evidence_deduplicates_repeat_question_and_difference_identified(self) -> None:
+        client, csrf, _, txn_id = self._register_and_txn("dedupe@agent.in", "Dedupe Forge")
+        self._upload_and_extract(
+            client,
+            csrf,
+            txn_id,
+            category="purchase_order",
+            filename="po.pdf",
+            lines=["PO-2026-500 100 Pcs @ 1000.00 Total 118000.00"],
+            extraction_payload={
+                "document_number": {"value": "PO-2026-500", "confidence": 0.96, "source_page": 1},
+                "document_date": {"value": "2026-10-01", "confidence": 0.96, "source_page": 1},
+                "grand_total": {"value": "118000.00", "confidence": 0.96, "source_page": 1},
+                "line_items": [
+                    {
+                        "line_number": 1,
+                        "product_code": "V-1",
+                        "description": "Valve",
+                        "quantity": "100",
+                        "unit": "Pcs",
+                        "unit_price": "1000.00",
+                        "total_amount": "118000.00",
+                        "confidence": 0.95,
+                        "source_page": 1,
+                    }
+                ],
+            },
+        )
+        self._upload_and_extract(
+            client,
+            csrf,
+            txn_id,
+            category="delivery_challan",
+            filename="dc.pdf",
+            lines=["DC-1 PO-2026-500 90 Pcs"],
+            extraction_payload={
+                "document_number": {"value": "DC-1", "confidence": 0.96, "source_page": 1},
+                "document_date": {"value": "2026-10-05", "confidence": 0.96, "source_page": 1},
+                "po_reference": {"value": "PO-2026-500", "confidence": 0.96, "source_page": 1},
+                "total_delivered_quantity": {"value": "90", "confidence": 0.96, "source_page": 1},
+                "line_items": [
+                    {
+                        "line_number": 1,
+                        "product_code": "V-1",
+                        "description": "Valve",
+                        "delivered_quantity": "90",
+                        "confidence": 0.95,
+                        "source_page": 1,
+                    }
+                ],
+            },
+        )
+        client.post(f"/api/v1/transactions/{txn_id}/verify", headers={"X-CSRF-Token": csrf})
+
+        with patch(
+            "app.services.agent_llm_service._http_post_agent",
+            return_value=_gemini_json_resp(
+                {
+                    "evidence_status": "grounded",
+                    "response_mode": "analytical",
+                    "answer": "Dispatched 90 of 100 ordered units; Tax Invoice and GRN are missing.",
+                    "recommended_next_steps": ["Upload Tax Invoice and buyer GRN."],
+                }
+            ),
+        ) as mock_post:
+            r1 = client.post(
+                f"/api/v1/transactions/{txn_id}/agent/chat",
+                headers={"X-CSRF-Token": csrf},
+                json={"question": "Summarize my evidence status."},
+            )
+            self.assertEqual(r1.status_code, 200, r1.text)
+            self.assertEqual(mock_post.call_count, 1)
+            msg1 = r1.json()["assistant_message"]
+            self.assertTrue(len(msg1["missing_evidence_details"]) >= 1)
+            self.assertTrue(
+                any(c["difference_identified"] is not None for c in msg1["finding_cards"])
+            )
+            # Analytical response attaches both failed/open checks and verified/passed comparisons
+            self.assertTrue(any(c["status"] == "pass" for c in msg1["finding_cards"]))
+            # Deterministic Financial Impact & 3-state Final Assessment classification
+            self.assertIsNotNone(msg1["financial_impact"])
+            self.assertFalse(msg1["financial_impact"]["sufficient_evidence"])
+            self.assertIn("tax invoice total", msg1["financial_impact"]["summary"].lower())
+            self.assertEqual(msg1["final_assessment"]["classification"], "Incomplete Evidence")
+
+            # Repeat identical question with unchanged evidence -> reuses existing turn without extra Gemini call
+            r2 = client.post(
+                f"/api/v1/transactions/{txn_id}/agent/chat",
+                headers={"X-CSRF-Token": csrf},
+                json={"question": "Summarize my evidence status."},
+            )
+            self.assertEqual(r2.status_code, 200, r2.text)
+            self.assertEqual(mock_post.call_count, 1)
+            self.assertEqual(r2.json()["assistant_message"]["id"], msg1["id"])
+
+            # force_refresh=True bypasses cache (e.g. Regenerate)
+            r3 = client.post(
+                f"/api/v1/transactions/{txn_id}/agent/chat",
+                headers={"X-CSRF-Token": csrf},
+                json={"question": "Summarize my evidence status.", "force_refresh": True},
+            )
+            self.assertEqual(r3.status_code, 200, r3.text)
+            self.assertEqual(mock_post.call_count, 2)
+            self.assertNotEqual(r3.json()["assistant_message"]["id"], msg1["id"])

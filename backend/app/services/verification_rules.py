@@ -1124,6 +1124,81 @@ def evaluate_cross_document_verification(
                 )
             )
 
+    # Check Delivery Challan / GRN chronology when extracted dates exist
+    for dc_doc in dc_docs:
+        dc_date = _parse_date(dc_doc.fields["document_date"].value) if "document_date" in dc_doc.fields else None
+        if po_date and dc_date and dc_date < po_date:
+            findings.append(
+                FindingDraft(
+                    rule_code="CHRONOLOGY_DELIVERY_GRN",
+                    finding_type="sequence_check",
+                    severity="high",
+                    status="fail",
+                    title="Delivery Challan date precedes Purchase Order date",
+                    expected_value=f">= {po_date.isoformat()}",
+                    actual_value=dc_date.isoformat(),
+                    variance_amount=None,
+                    affected_documents=[d for d in (_doc_citation(po_doc, "document_date") if po_doc else None, _doc_citation(dc_doc, "document_date")) if d],
+                    explanation=f"Delivery Challan '{dc_doc.title}' is dated {dc_date.isoformat()}, earlier than Purchase Order date {po_date.isoformat()}.",
+                    recommended_action="Confirm dispatch date on the Delivery Challan and correct OCR misreads if needed.",
+                )
+            )
+    if grn_doc and "document_date" in grn_doc.fields:
+        grn_date = _parse_date(grn_doc.fields["document_date"].value)
+        if grn_date:
+            if po_date and grn_date < po_date:
+                findings.append(
+                    FindingDraft(
+                        rule_code="CHRONOLOGY_DELIVERY_GRN",
+                        finding_type="sequence_check",
+                        severity="high",
+                        status="fail",
+                        title="Goods Receipt Note date precedes Purchase Order date",
+                        expected_value=f">= {po_date.isoformat()}",
+                        actual_value=grn_date.isoformat(),
+                        variance_amount=None,
+                        affected_documents=[d for d in (_doc_citation(po_doc, "document_date") if po_doc else None, _doc_citation(grn_doc, "document_date")) if d],
+                        explanation=f"GRN date ({grn_date.isoformat()}) precedes Purchase Order date ({po_date.isoformat()}).",
+                        recommended_action="Verify receipt date on the buyer GRN.",
+                    )
+                )
+            else:
+                dc_dates = [
+                    d_dt
+                    for dc_doc in dc_docs
+                    if "document_date" in dc_doc.fields
+                    for d_dt in [_parse_date(dc_doc.fields["document_date"].value)]
+                    if d_dt is not None
+                ]
+                earliest_dc = min(dc_dates) if dc_dates else None
+                if earliest_dc and grn_date < earliest_dc:
+                    findings.append(
+                        FindingDraft(
+                            rule_code="CHRONOLOGY_DELIVERY_GRN",
+                            finding_type="sequence_check",
+                            severity="high",
+                            status="fail",
+                            title="GRN receipt date precedes earliest Delivery Challan dispatch date",
+                            expected_value=f">= {earliest_dc.isoformat()}",
+                            actual_value=grn_date.isoformat(),
+                            variance_amount=None,
+                            affected_documents=[_doc_citation(grn_doc, "document_date")] + [_doc_citation(d, "document_date") for d in dc_docs],
+                            explanation=f"Buyer GRN date ({grn_date.isoformat()}) is earlier than Delivery Challan date ({earliest_dc.isoformat()}).",
+                            recommended_action="Check dispatch and receipt dates across Delivery Challan(s) and GRN.",
+                        )
+                    )
+
+    # Deduplicate identical findings cleanly while preserving rule order
+    deduped_findings: list[FindingDraft] = []
+    seen_finding_keys: set[tuple[str, str, str]] = set()
+    for f in findings:
+        fkey = (f.rule_code, f.status, f.title)
+        if fkey in seen_finding_keys:
+            continue
+        seen_finding_keys.add(fkey)
+        deduped_findings.append(f)
+    findings = deduped_findings
+
     # Determine Overall Verification Status
     has_fail = any(f.status == "fail" for f in findings)
     has_warn = any(f.status == "warning" for f in findings)

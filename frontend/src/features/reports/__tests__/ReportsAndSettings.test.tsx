@@ -220,7 +220,11 @@ describe("Phase 3.7 Reports Dossier & Settings Workspace", () => {
     ).toBeInTheDocument();
     expect(mockSaveBusinessProfile).not.toHaveBeenCalled();
 
+    // Typing a correction immediately clears the stale inline GSTIN error.
     await user.clear(gstinInput);
+    expect(
+      screen.queryByText("Enter a valid 15-character GSTIN (e.g. 27AABCU9603R1ZM)."),
+    ).not.toBeInTheDocument();
     await user.type(gstinInput, "27AABCU9603R1ZM");
     await user.click(screen.getByRole("button", { name: /Save Business Settings/i }));
     expect(mockSaveBusinessProfile).toHaveBeenCalledTimes(1);

@@ -4,7 +4,6 @@ import {
   Building2,
   Calendar,
   CheckCircle2,
-  Clock,
   Edit3,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
@@ -25,7 +24,11 @@ import {
 } from "@/components/ui";
 import { useAuth } from "@/features/auth/AuthContext";
 import { TransactionDocumentsPanel } from "@/features/documents/TransactionDocumentsPanel";
+import { EvidenceRelationshipMap } from "@/features/transactions/EvidenceRelationshipMap";
+import { PaymentFollowUpsPanel } from "@/features/transactions/PaymentFollowUpsPanel";
+import { SmartDocumentComparison } from "@/features/transactions/SmartDocumentComparison";
 import { TransactionStatusBadge } from "@/features/transactions/TransactionStatusBadge";
+import { TransactionTimelineCard } from "@/features/transactions/TransactionTimelineCard";
 import { TransactionVerificationPanel } from "@/features/verification/TransactionVerificationPanel";
 import { ApiRequestError, archiveTransaction, getTransaction } from "@/lib/api";
 import { formatCurrency, formatDate, formatDateTime } from "@/lib/formatters";
@@ -83,6 +86,12 @@ export function TransactionDetailPage() {
   const [archiveModalOpen, setArchiveModalOpen] = useState(false);
   const [isArchiving, setIsArchiving] = useState(false);
   const [archiveError, setArchiveError] = useState<string | null>(null);
+  const [timelineRefresh, setTimelineRefresh] = useState(0);
+  const [comparePair, setComparePair] = useState<{
+    leftDocId: string;
+    rightDocId: string;
+    nonce: number;
+  } | null>(null);
 
   const loadDetail = useCallback(async () => {
     if (!transactionId) return;
@@ -165,7 +174,7 @@ export function TransactionDetailPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="rounded-2xl border border-[#E3E8EF] bg-white p-5 sm:p-6 pramaan-evidence-grid shadow-[0_1px_3px_rgba(20,43,85,0.04)]">
+      <div className="rounded-2xl border border-[#E2EAF3] bg-white p-5 sm:p-6 shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="space-y-2.5 min-w-0">
             <Link
@@ -177,16 +186,16 @@ export function TransactionDetailPage() {
             </Link>
 
             <div className="flex flex-wrap items-center gap-2.5">
-              <span className="rounded-lg border border-[#E3E8EF] bg-[#F5F7FA] px-2.5 py-1 font-mono text-xs font-bold text-[#142B55]">
+              <span className="rounded-lg border border-[#E2EAF3] bg-[#F5F9FE] px-2.5 py-1 font-mono text-xs font-bold text-[#172B4D]">
                 {txn.transaction_code}
               </span>
               <TransactionStatusBadge status={txn.status} />
             </div>
 
-            <h1 className="text-xl sm:text-2xl font-extrabold tracking-[-0.02em] text-[#17243A]">
+            <h1 className="text-xl sm:text-2xl font-extrabold tracking-[-0.02em] text-[#172B4D]">
               {txn.title}
             </h1>
-            <p className="text-xs sm:text-sm text-[#667085]">
+            <p className="text-xs sm:text-sm text-[#64748B]">
               Created {formatDateTime(txn.created_at)} • Last updated {formatDateTime(txn.updated_at)}
               {txn.archived_at ? ` • Archived ${formatDateTime(txn.archived_at)}` : ""}
             </p>
@@ -199,14 +208,14 @@ export function TransactionDetailPage() {
               onClick={() => navigate(`/evidence-intelligence/${txn.id}`)}
             >
               <ProductIcon name="intelligence" className="h-4 w-4" />
-              <span>Ask Intelligence Agent</span>
+              <span>Evidence Analysis</span>
             </Button>
             <Button
               variant="secondary"
               size="md"
               onClick={() => navigate(`/readiness/${txn.id}`)}
             >
-              <CheckCircle2 className="h-4 w-4 text-[#168C83]" aria-hidden="true" />
+              <CheckCircle2 className="h-4 w-4 text-[#0F9F9A]" aria-hidden="true" />
               <span>Evidence Readiness</span>
             </Button>
             <Button
@@ -391,50 +400,12 @@ export function TransactionDetailPage() {
           </Card>
         </div>
 
-        {/* Activity Timeline */}
-        <Card className="h-fit">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Clock className="h-4.5 w-4.5 text-[#142B55]" aria-hidden="true" />
-              Activity Timeline
-            </CardTitle>
-            <CardDescription>Immutable audit log of case updates</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {txn.activities.length === 0 ? (
-              <p className="text-sm text-[#667085]">No activity recorded yet.</p>
-            ) : (
-              <ol className="space-y-4">
-                {txn.activities.map((item) => (
-                  <li
-                    key={item.id}
-                    className="relative rounded-xl border border-[#E3E8EF] bg-[#F5F7FA]/50 p-3.5"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <Badge
-                        tone={
-                          item.action === "created"
-                            ? "teal"
-                            : item.action === "archived"
-                              ? "amber"
-                              : "blue"
-                        }
-                      >
-                        <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                        <span className="capitalize">{item.action.replace("_", " ")}</span>
-                      </Badge>
-                      <span className="text-[11px] font-medium text-[#667085] tabular-nums">
-                        {formatDateTime(item.created_at)}
-                      </span>
-                    </div>
-                    <p className="mt-2 text-xs font-semibold text-[#17243A]">{item.summary}</p>
-                    <p className="mt-1 text-[11px] text-[#667085]">By {item.actor_name_snapshot}</p>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </CardContent>
-        </Card>
+        {/* Unified Chronological Timeline */}
+        <TransactionTimelineCard
+          transactionId={txn.id}
+          refreshTrigger={timelineRefresh}
+          fallbackActivities={txn.activities}
+        />
       </div>
 
       {/* Transaction-Specific Document Workspace */}
@@ -442,8 +413,41 @@ export function TransactionDetailPage() {
         transaction={txn}
         canWrite={canWrite}
         onDocumentsChanged={() => {
+          setTimelineRefresh((c) => c + 1);
           void loadDetail();
         }}
+      />
+
+      {/* Payment Follow-up Tracker */}
+      <PaymentFollowUpsPanel
+        transactionId={txn.id}
+        transactionCode={txn.transaction_code}
+        buyerName={txn.buyer_name}
+        canWrite={canWrite}
+        archived={txn.status === "archived"}
+        onFollowUpsChanged={() => {
+          setTimelineRefresh((c) => c + 1);
+          void loadDetail();
+        }}
+      />
+
+      {/* Interactive Evidence Relationship Map */}
+      <EvidenceRelationshipMap
+        transactionId={txn.id}
+        refreshTrigger={timelineRefresh}
+        onComparePair={(leftDocId, rightDocId) => {
+          setComparePair({ leftDocId, rightDocId, nonce: Date.now() });
+          document
+            .getElementById("smart-document-comparison")
+            ?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }}
+      />
+
+      {/* Side-by-Side Document Comparison */}
+      <SmartDocumentComparison
+        transactionId={txn.id}
+        refreshTrigger={timelineRefresh}
+        selectedPair={comparePair}
       />
 
       {/* Cross-Document Verification & 3-Way Matching */}
@@ -452,6 +456,7 @@ export function TransactionDetailPage() {
         canWrite={canWrite}
         refreshSignal={txn.updated_at}
         onVerified={() => {
+          setTimelineRefresh((c) => c + 1);
           void loadDetail();
         }}
       />

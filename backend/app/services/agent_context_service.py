@@ -509,25 +509,25 @@ def build_transaction_agent_context(
                         )
                     )
 
-            for item in ext_run.line_items:
-                llm_line_items.append(
-                    {
-                        "line_number": item.line_number,
-                        "product_code": item.product_code,
-                        "description": item.description,
-                        "quantity": _dec_str(item.quantity),
-                        "unit": item.unit,
-                        "unit_price": _dec_str(item.unit_price),
-                        "taxable_amount": _dec_str(item.taxable_amount),
-                        "gst_amount": _dec_str(item.gst_amount),
-                        "total_amount": _dec_str(item.total_amount),
-                        "delivered_quantity": _dec_str(item.delivered_quantity),
-                        "received_quantity": _dec_str(item.received_quantity),
-                        "confidence": item.confidence,
-                        "review_status": item.review_status,
-                        "source_page": item.source_page,
-                    }
-                )
+            line_items_cap = 25
+            for item in ext_run.line_items[:line_items_cap]:
+                raw_li: dict[str, Any] = {
+                    "line_number": item.line_number,
+                    "product_code": item.product_code,
+                    "description": item.description,
+                    "quantity": _dec_str(item.quantity),
+                    "unit": item.unit,
+                    "unit_price": _dec_str(item.unit_price),
+                    "taxable_amount": _dec_str(item.taxable_amount),
+                    "gst_amount": _dec_str(item.gst_amount),
+                    "total_amount": _dec_str(item.total_amount),
+                    "delivered_quantity": _dec_str(item.delivered_quantity),
+                    "received_quantity": _dec_str(item.received_quantity),
+                    "confidence": item.confidence,
+                    "review_status": item.review_status,
+                    "source_page": item.source_page,
+                }
+                llm_line_items.append({k: v for k, v in raw_li.items() if v is not None})
 
             for missing_key in list(ext_run.missing_fields_json or []):
                 missing_evidence_items.append(
@@ -552,20 +552,22 @@ def build_transaction_agent_context(
                     )
                 )
 
-        llm_documents.append(
-            {
-                "document_id": doc.id,
-                "title": doc.title,
-                "category": doc.category,
-                "version_number": doc.current_version_number,
-                "extraction_status": ext_status,
-                "extraction_review_status": ext_run.review_status if ext_run else None,
-                "overall_confidence": ext_run.overall_confidence if ext_run else None,
-                "missing_fields": list(ext_run.missing_fields_json or []) if ext_run else [],
-                "fields": llm_fields,
-                "line_items": llm_line_items,
-            }
-        )
+        total_items_count = len(ext_run.line_items) if ext_run else 0
+        doc_prompt_entry: dict[str, Any] = {
+            "document_id": doc.id,
+            "title": doc.title,
+            "category": doc.category,
+            "version_number": doc.current_version_number,
+            "extraction_status": ext_status,
+            "extraction_review_status": ext_run.review_status if ext_run else None,
+            "overall_confidence": ext_run.overall_confidence if ext_run else None,
+            "missing_fields": list(ext_run.missing_fields_json or []) if ext_run else [],
+            "fields": llm_fields,
+            "line_items": llm_line_items,
+        }
+        if total_items_count > 25:
+            doc_prompt_entry["line_items_truncated_count"] = total_items_count - 25
+        llm_documents.append(doc_prompt_entry)
 
     # Check missing core document categories
     for cat, label, why in _CORE_CATEGORY_META:
@@ -751,21 +753,20 @@ def build_transaction_agent_context(
                 }
             )
 
-        for lc in latest_verification.line_comparisons:
-            llm_line_comparisons.append(
-                {
-                    "product_code": lc.product_code,
-                    "description": lc.description,
-                    "po_qty": _dec_str(lc.po_qty),
-                    "po_unit_price": _dec_str(lc.po_unit_price),
-                    "invoiced_qty": _dec_str(lc.invoiced_qty),
-                    "invoiced_unit_price": _dec_str(lc.invoiced_unit_price),
-                    "cumulative_delivered_qty": _dec_str(lc.cumulative_delivered_qty),
-                    "grn_received_qty": _dec_str(lc.grn_received_qty),
-                    "match_status": lc.match_status,
-                    "notes": lc.notes,
-                }
-            )
+        for lc in latest_verification.line_comparisons[:30]:
+            raw_lc = {
+                "product_code": lc.product_code,
+                "description": lc.description,
+                "po_qty": _dec_str(lc.po_qty),
+                "po_unit_price": _dec_str(lc.po_unit_price),
+                "invoiced_qty": _dec_str(lc.invoiced_qty),
+                "invoiced_unit_price": _dec_str(lc.invoiced_unit_price),
+                "cumulative_delivered_qty": _dec_str(lc.cumulative_delivered_qty),
+                "grn_received_qty": _dec_str(lc.grn_received_qty),
+                "match_status": lc.match_status,
+                "notes": lc.notes,
+            }
+            llm_line_comparisons.append({k: v for k, v in raw_lc.items() if v is not None})
 
     latest_readiness = db.scalar(
         select(ReadinessAssessment)

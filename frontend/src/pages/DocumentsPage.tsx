@@ -30,7 +30,9 @@ import {
 } from "@/components/ui";
 import { useAuth } from "@/features/auth/AuthContext";
 import { DocumentCategoryBadge } from "@/features/documents/DocumentCategoryBadge";
+import { DocumentQualityBadge } from "@/features/documents/DocumentQualityBadge";
 import { ExtractionStatusBadge } from "@/features/documents/ExtractionStatusBadge";
+import { VerificationOverallBadge } from "@/features/verification/VerificationStatusBadge";
 import { DocumentPreviewModal } from "@/features/documents/DocumentPreviewModal";
 import {
   DocumentUploadZone,
@@ -63,6 +65,8 @@ export function DocumentsPage() {
   const [notice, setNotice] = useState<string | null>(null);
 
   const [categoryFilter, setCategoryFilter] = useState<DocumentCategory | "all">("all");
+  const [verificationFilter, setVerificationFilter] = useState<string>("all");
+  const [qualityFilter, setQualityFilter] = useState<string>("all");
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -112,6 +116,8 @@ export function DocumentsPage() {
     try {
       const docsRes = await listBusinessDocuments({
         category: categoryFilter === "all" ? undefined : categoryFilter,
+        verification_status: verificationFilter === "all" ? undefined : verificationFilter,
+        quality_grade: qualityFilter === "all" ? undefined : qualityFilter,
         search: debouncedSearch || undefined,
         page,
         page_size: 15,
@@ -127,7 +133,7 @@ export function DocumentsPage() {
     } finally {
       setLoading(false);
     }
-  }, [categoryFilter, debouncedSearch, page]);
+  }, [categoryFilter, verificationFilter, qualityFilter, debouncedSearch, page]);
 
   useEffect(() => {
     void loadDocuments();
@@ -178,6 +184,7 @@ export function DocumentsPage() {
               confidence={row.latest_extraction_confidence}
             />
           </div>
+          <DocumentQualityBadge assessment={row.quality_assessment} showReasons />
           <p className="truncate text-xs text-[#64748B]">
             {row.original_filename} &middot;{" "}
             <span className="tabular-nums">{formatFileSize(row.file_size_bytes)}</span>
@@ -192,15 +199,22 @@ export function DocumentsPage() {
     },
     {
       key: "transaction",
-      header: "Transaction & Buyer",
+      header: "Transaction & Verification",
       render: (row) => (
-        <div className="space-y-0.5">
-          <Link
-            to={`/transactions/${row.transaction_id}`}
-            className="font-mono text-xs font-bold text-[#2563EB] hover:text-[#1D4ED8] hover:underline"
-          >
-            {row.transaction_code}
-          </Link>
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Link
+              to={`/transactions/${row.transaction_id}`}
+              className="font-mono text-xs font-bold text-[#2563EB] hover:text-[#1D4ED8] hover:underline"
+            >
+              {row.transaction_code}
+            </Link>
+            {row.verification_status ? (
+              <VerificationOverallBadge status={row.verification_status as never} />
+            ) : (
+              <Badge tone="neutral">Not Verified</Badge>
+            )}
+          </div>
           <p className="truncate text-xs text-[#64748B] max-w-[200px]">{row.buyer_name}</p>
         </div>
       ),
@@ -411,19 +425,53 @@ export function DocumentsPage() {
               })}
             </div>
 
-            <div className="relative w-full lg:w-80">
-              <Search
-                className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#98A2B3]"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Search title, filename, TXN, PO, buyer…"
-                aria-label="Search documents"
-                className="h-9.5 w-full rounded-lg border border-[#E3E8EF] bg-white pr-3 pl-9 text-xs text-[#17243A] placeholder:text-[#98A2B3] focus:border-[#2563EB] focus:outline-none focus:ring-3 focus:ring-[#2563EB]/15"
-              />
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="relative w-full lg:w-72">
+                <Search
+                  className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#98A2B3]"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  placeholder="Search doc, TXN, PO/Inv #, buyer, GSTIN, amount…"
+                  aria-label="Search documents and extracted values"
+                  className="h-9.5 w-full rounded-lg border border-[#E2EAF3] bg-white pr-3 pl-9 text-xs text-[#172B4D] placeholder:text-[#98A2B3] focus:border-[#2563EB] focus:outline-none focus:ring-3 focus:ring-[#2563EB]/15"
+                />
+              </div>
+              <select
+                aria-label="Filter by verification status"
+                value={verificationFilter}
+                onChange={(e) => {
+                  setVerificationFilter(e.target.value);
+                  setPage(1);
+                }}
+                className="h-9.5 rounded-lg border border-[#E2EAF3] bg-white px-2.5 text-xs font-semibold text-[#172B4D] focus:border-[#2563EB] focus:outline-none"
+              >
+                <option value="all">All Verification</option>
+                <option value="verified">Verified</option>
+                <option value="mismatch_detected">Mismatch Detected</option>
+                <option value="attention_required">Attention Required</option>
+                <option value="incomplete">Incomplete</option>
+                <option value="unverified">Not Verified</option>
+              </select>
+              <select
+                aria-label="Filter by document quality"
+                value={qualityFilter}
+                onChange={(e) => {
+                  setQualityFilter(e.target.value);
+                  setPage(1);
+                }}
+                className="h-9.5 rounded-lg border border-[#E2EAF3] bg-white px-2.5 text-xs font-semibold text-[#172B4D] focus:border-[#2563EB] focus:outline-none"
+              >
+                <option value="all">All Quality</option>
+                <option value="good">Clear Evidence</option>
+                <option value="needs_review">Needs Review</option>
+                <option value="low_quality">Low Quality</option>
+                <option value="failed">Extraction Failed</option>
+                <option value="pending">Pending Extraction</option>
+              </select>
             </div>
           </div>
         </CardHeader>

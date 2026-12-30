@@ -609,3 +609,28 @@ class Phase33ExtractionTests(unittest.TestCase):
                     command.upgrade(alembic_cfg, "head")
                 finally:
                     get_settings.cache_clear()
+
+    def test_password_protected_pdf_returns_422_with_clear_message(self) -> None:
+        doc_pdf = pymupdf.open()
+        page = doc_pdf.new_page()
+        page.insert_text((72, 72), "Confidential Invoice INV-LOCKED-1", fontsize=12)
+        encrypted_bytes = doc_pdf.tobytes(
+            encryption=pymupdf.PDF_ENCRYPT_AES_256,
+            user_pw="secret123",
+            owner_pw="owner123",
+        )
+        doc_pdf.close()
+
+        client, csrf, _, doc_id = self._register_and_upload(
+            email="lockedpdf@extract.in",
+            business_name="LockedPdfWorks",
+            filename="locked_invoice.pdf",
+            content=encrypted_bytes,
+            mime="application/pdf",
+        )
+        res = client.post(
+            f"/api/v1/documents/{doc_id}/extract",
+            headers={"X-CSRF-Token": csrf},
+        )
+        self.assertEqual(res.status_code, 422, res.text)
+        self.assertIn("password-protected", res.json()["detail"].lower())

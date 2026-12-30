@@ -83,6 +83,8 @@ def list_business_documents_endpoint(
     transaction_id: str | None = Query(default=None),
     category: DocumentCategory | None = Query(default=None),
     search: str | None = Query(default=None, max_length=120),
+    verification_status: str | None = Query(default=None, max_length=40),
+    quality_grade: str | None = Query(default=None, max_length=32),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     ctx: SessionContext = Depends(get_current_session_context),
@@ -94,6 +96,8 @@ def list_business_documents_endpoint(
         transaction_id=transaction_id,
         category=category,
         search=search,
+        verification_status=verification_status,
+        quality_grade=quality_grade,
         page=page,
         page_size=page_size,
     )

@@ -5,13 +5,14 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 PLACEHOLDER_JWT_SECRETS = {"", "change-me-in-local-env", "secret", "changeme"}
+PLACEHOLDER_GEMINI_KEYS = {"", "your-gemini-api-key-here", "changeme", "replace-me"}
 
 
 class Settings(BaseSettings):
     """Application settings loaded from environment variables and .env."""
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=str(BACKEND_ROOT / ".env"),
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
@@ -61,9 +62,16 @@ class Settings(BaseSettings):
     admin_bootstrap_require_reset: bool = Field(default=True)
 
     @property
+    def normalized_gemini_api_key(self) -> str:
+        key = self.gemini_api_key.strip().strip('"').strip("'")
+        if key.lower().startswith("bearer "):
+            key = key[7:].strip()
+        return key
+
+    @property
     def has_gemini_api_key(self) -> bool:
-        key = self.gemini_api_key.strip()
-        return bool(key) and key != "your-gemini-api-key-here"
+        key = self.normalized_gemini_api_key
+        return bool(key) and key.lower() not in PLACEHOLDER_GEMINI_KEYS
 
     @property
     def is_production(self) -> bool:

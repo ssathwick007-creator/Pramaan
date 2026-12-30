@@ -10,6 +10,7 @@ import httpx
 from pydantic import ValidationError
 
 from app.core.config import get_settings
+from app.core.gemini_errors import classify_gemini_http_error
 from app.schemas.agent import AIAgentStructuredPayload
 
 logger = logging.getLogger(__name__)
@@ -91,7 +92,7 @@ def generate_agent_response(
     url = f"{_GEMINI_API_BASE}/{settings.gemini_model}:generateContent"
     headers = {
         "Content-Type": "application/json",
-        "x-goog-api-key": settings.gemini_api_key.strip(),
+        "x-goog-api-key": settings.normalized_gemini_api_key,
     }
     request_body = {
         "system_instruction": {"parts": [{"text": system_prompt}]},
@@ -135,32 +136,18 @@ def generate_agent_response(
                     time.sleep(0.5 * attempt)
                 continue
 
-            if response.status_code == 429:
-                last_error = AgentProviderError(
-                    "AI service rate limit reached. Please retry shortly.",
-                    code="rate_limited",
-                    status_code=503,
-                )
-                if attempt < max_attempts:
-                    time.sleep(min(4.0, 0.75 * attempt))
-                continue
-
-            if response.status_code in {500, 502, 503, 504}:
-                last_error = AgentProviderError(
-                    f"AI service temporarily unavailable (HTTP {response.status_code}).",
-                    code="provider_unavailable",
-                    status_code=503,
-                )
-                if attempt < max_attempts:
-                    time.sleep(0.5 * attempt)
-                continue
-
             if response.status_code >= 400:
-                raise AgentProviderError(
-                    f"AI service rejected the request (HTTP {response.status_code}).",
-                    code="provider_rejected",
-                    status_code=502,
+                classified = classify_gemini_http_error(response, feature_label="AI service")
+                last_error = AgentProviderError(
+                    classified.message,
+                    code=classified.code,
+                    status_code=classified.status_code,
                 )
+                if classified.retryable and attempt < max_attempts:
+                    backoff = min(4.0, 0.75 * attempt) if response.status_code == 429 else 0.5 * attempt
+                    time.sleep(backoff)
+                    continue
+                raise last_error
 
             try:
                 raw_json = response.json()

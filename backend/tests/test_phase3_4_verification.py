@@ -565,7 +565,17 @@ class Phase34VerificationApiTests(unittest.TestCase):
 
         agent_sum = client.get(f"/api/v1/transactions/{txn_id}/agent/summary")
         self.assertEqual(agent_sum.status_code, 200, agent_sum.text)
-        self.assertEqual(
-            agent_sum.json()["transaction_snapshot"]["verification_status"],
-            "Incomplete Evidence",
+        self.assertEqual(agent_sum.json()["verification_status"], "incomplete")
+
+        from types import SimpleNamespace
+        from app.schemas.agent import AgentSummaryResponse
+        from app.services.agent_service import _build_analytical_dossier
+
+        summary_model = AgentSummaryResponse.model_validate(agent_sum.json())
+        fake_ctx = SimpleNamespace(
+            summary=summary_model,
+            verification_is_stale=False,
         )
+        tx_snap, _, _, conclusion = _build_analytical_dossier(fake_ctx)  # type: ignore[arg-type]
+        self.assertEqual(tx_snap.verification_status, "Incomplete Evidence")
+        self.assertEqual(conclusion, "Incomplete Evidence")

@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui";
@@ -22,6 +23,7 @@ export function EvidenceStatusTable({
   comparisonRows = [],
   onNavigate,
 }: EvidenceStatusTableProps) {
+  const captionId = useId();
   if (documentAnalyses.length === 0 && comparisonRows.length === 0) {
     return null;
   }
@@ -30,23 +32,23 @@ export function EvidenceStatusTable({
     <div className="space-y-3">
       {documentAnalyses.length > 0 ? (
         <section aria-label="Evidence Analysis" className="space-y-1.5">
-          <p className="text-[11px] font-bold uppercase tracking-[0.06em] text-[#667085]">
+          <p className="text-[11px] font-bold uppercase tracking-[0.06em] text-[#64748B]">
             Evidence Analysis
           </p>
           <div className="grid gap-2 sm:grid-cols-2">
             {documentAnalyses.map((docItem) => (
               <div
                 key={docItem.category}
-                className="rounded-xl border border-[#E3EAF2] bg-white p-3 text-[11px] space-y-1.5"
+                className="rounded-xl border border-[#E2EAF3] bg-white p-3 text-[11px] space-y-1.5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-[#17243A]">{docItem.label}</span>
+                  <span className="font-bold text-[#172B4D]">{docItem.label}</span>
                   <Badge tone={docItem.availability === "Uploaded" ? "teal" : "amber"}>
                     {docItem.availability}
                   </Badge>
                 </div>
-                <p className="text-[#475569] leading-snug">{docItem.extracted_summary}</p>
-                <div className="flex items-center justify-between gap-2 text-[10px] text-[#667085] pt-0.5">
+                <p className="text-[#475569] leading-snug break-words">{docItem.extracted_summary}</p>
+                <div className="flex items-center justify-between gap-2 text-[10px] text-[#64748B] pt-0.5">
                   <span>Extraction: {docItem.extraction_status}</span>
                   {docItem.review_url ? (
                     <Link
@@ -67,55 +69,63 @@ export function EvidenceStatusTable({
 
       {comparisonRows.length > 0 ? (
         <section aria-label="Document Evidence Comparison" className="space-y-1.5">
-          <p className="text-[11px] font-bold uppercase tracking-[0.06em] text-[#667085]">
+          <p className="text-[11px] font-bold uppercase tracking-[0.06em] text-[#64748B]">
             Document Evidence Comparison
           </p>
           <div
             tabIndex={0}
             role="region"
-            aria-label="Document Evidence Comparison table"
-            className="overflow-x-auto rounded-xl border border-[#E3EAF2] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+            aria-labelledby={captionId}
+            className="overflow-x-auto rounded-xl border border-[#E2EAF3] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
           >
-            <table className="w-full min-w-[480px] border-collapse text-left text-xs">
-              <thead className="sticky top-0 bg-[#F5F8FC] text-[10px] font-bold uppercase tracking-wider text-[#667085]">
+            <table className="w-full min-w-[480px] border-separate border-spacing-0 text-left text-xs">
+              <caption id={captionId} className="sr-only">
+                Cross-document evidence comparison across Purchase Order, Tax Invoice, Delivery Challans, and GRN
+              </caption>
+              <thead className="sticky top-0 z-10 bg-[#EDF5FC] text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
                 <tr>
-                  <th scope="col" className="px-3 py-2.5 border-b border-[#E3EAF2]">
+                  <th scope="col" className="sticky left-0 z-20 bg-[#EDF5FC] px-3 py-2.5 border-b border-[#E2EAF3]">
                     Dimension
                   </th>
-                  <th scope="col" className="px-3 py-2.5 border-b border-[#E3EAF2]">
+                  <th scope="col" className="px-3 py-2.5 border-b border-[#E2EAF3]">
                     PO
                   </th>
-                  <th scope="col" className="px-3 py-2.5 border-b border-[#E3EAF2]">
+                  <th scope="col" className="px-3 py-2.5 border-b border-[#E2EAF3]">
                     Invoice
                   </th>
-                  <th scope="col" className="px-3 py-2.5 border-b border-[#E3EAF2]">
+                  <th scope="col" className="px-3 py-2.5 border-b border-[#E2EAF3]">
                     Challans
                   </th>
-                  <th scope="col" className="px-3 py-2.5 border-b border-[#E3EAF2]">
+                  <th scope="col" className="px-3 py-2.5 border-b border-[#E2EAF3]">
                     GRN
                   </th>
-                  <th scope="col" className="px-3 py-2.5 border-b border-[#E3EAF2]">
+                  <th scope="col" className="px-3 py-2.5 border-b border-[#E2EAF3]">
                     Status
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E3EAF2] bg-white text-[11px]">
+              <tbody className="bg-white text-[11px]">
                 {comparisonRows.map((row) => (
-                  <tr key={row.dimension} className="hover:bg-[#F5F8FC]/65 transition-colors">
-                    <th scope="row" className="px-3 py-2 font-semibold text-[#17243A] text-left">
+                  <tr key={row.dimension} className="hover:bg-[#F5F9FE] transition-colors">
+                    <th
+                      scope="row"
+                      className="sticky left-0 bg-white px-3 py-2 font-semibold text-[#172B4D] text-left border-b border-[#E2EAF3]"
+                    >
                       {row.dimension}
                     </th>
-                    <td className="px-3 py-2 text-[#17243A] tabular-nums">{row.po_value ?? "—"}</td>
-                    <td className="px-3 py-2 text-[#17243A] tabular-nums">
+                    <td className="px-3 py-2 text-[#172B4D] tabular-nums border-b border-[#E2EAF3]">
+                      {row.po_value ?? "—"}
+                    </td>
+                    <td className="px-3 py-2 text-[#172B4D] tabular-nums border-b border-[#E2EAF3]">
                       {row.invoice_value ?? "—"}
                     </td>
-                    <td className="px-3 py-2 text-[#17243A] tabular-nums">
+                    <td className="px-3 py-2 text-[#172B4D] tabular-nums border-b border-[#E2EAF3]">
                       {row.challan_value ?? "—"}
                     </td>
-                    <td className="px-3 py-2 text-[#17243A] tabular-nums">
+                    <td className="px-3 py-2 text-[#172B4D] tabular-nums border-b border-[#E2EAF3]">
                       {row.grn_value ?? "—"}
                     </td>
-                    <td className="px-3 py-2">
+                    <td className="px-3 py-2 border-b border-[#E2EAF3]">
                       <ComparisonStatusPill status={row.status} />
                     </td>
                   </tr>

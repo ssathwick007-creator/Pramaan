@@ -11,6 +11,7 @@ from app.models.extraction import (
     ExtractedLineItem,
     ExtractionReviewEvent,
 )
+from app.models.followup import PaymentFollowUp
 from app.models.membership import BusinessMembership
 from app.models.readiness import ReadinessAssessment
 from app.models.session import UserSession
@@ -30,6 +31,7 @@ __all__ = [
     "UserSession",
     "Transaction",
     "TransactionActivity",
+    "PaymentFollowUp",
     "Document",
     "DocumentVersion",
     "DocumentActivity",

@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "@/components/layout/AppShell";
+import { AppErrorBoundary } from "@/components/ui/AppErrorBoundary";
 import { Skeleton } from "@/components/ui";
 import { AuthProvider } from "@/features/auth/AuthContext";
 import { I18nProvider } from "@/lib/i18n";
@@ -99,11 +100,12 @@ function RouteLoadingFallback() {
 
 export function App() {
   return (
-    <I18nProvider>
-      <NotificationsProvider>
-        <AuthProvider>
-          <BrowserRouter>
-            <Suspense fallback={<RouteLoadingFallback />}>
+    <AppErrorBoundary>
+      <I18nProvider>
+        <NotificationsProvider>
+          <AuthProvider>
+            <BrowserRouter>
+              <Suspense fallback={<RouteLoadingFallback />}>
           <Routes>
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
 
@@ -152,9 +154,10 @@ export function App() {
           </Routes>
         </Suspense>
           </BrowserRouter>
-        </AuthProvider>
-      </NotificationsProvider>
-    </I18nProvider>
+          </AuthProvider>
+        </NotificationsProvider>
+      </I18nProvider>
+    </AppErrorBoundary>
   );
 }
 

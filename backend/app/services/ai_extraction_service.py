@@ -11,6 +11,7 @@ import httpx
 from pydantic import ValidationError
 
 from app.core.config import get_settings
+from app.core.gemini_errors import classify_gemini_http_error
 from app.schemas.extraction import AIStructuredExtractionPayload
 from app.services.document_text_service import PreparedDocumentContent
 
@@ -212,7 +213,7 @@ def extract_structured_fields_with_gemini(
     url = f"{_GEMINI_API_BASE}/{settings.gemini_model}:generateContent"
     headers = {
         "Content-Type": "application/json",
-        "x-goog-api-key": settings.gemini_api_key.strip(),
+        "x-goog-api-key": settings.normalized_gemini_api_key,
     }
 
     max_attempts = 1 + settings.extraction_max_retries
@@ -243,32 +244,18 @@ def extract_structured_fields_with_gemini(
                     time.sleep(0.5 * attempt)
                 continue
 
-            if response.status_code == 429:
-                last_error = AIExtractionProviderError(
-                    "AI extraction rate limit reached. Please retry shortly.",
-                    code="rate_limited",
-                    status_code=503,
-                )
-                if attempt < max_attempts:
-                    time.sleep(min(4.0, 0.75 * attempt))
-                continue
-
-            if response.status_code in {500, 502, 503, 504}:
-                last_error = AIExtractionProviderError(
-                    f"AI extraction service temporarily unavailable (HTTP {response.status_code}).",
-                    code="provider_unavailable",
-                    status_code=503,
-                )
-                if attempt < max_attempts:
-                    time.sleep(0.5 * attempt)
-                continue
-
             if response.status_code >= 400:
-                raise AIExtractionProviderError(
-                    f"AI extraction provider rejected the request (HTTP {response.status_code}).",
-                    code="provider_rejected",
-                    status_code=502,
+                classified = classify_gemini_http_error(response, feature_label="AI extraction service")
+                last_error = AIExtractionProviderError(
+                    classified.message,
+                    code=classified.code,
+                    status_code=classified.status_code,
                 )
+                if classified.retryable and attempt < max_attempts:
+                    backoff = min(4.0, 0.75 * attempt) if response.status_code == 429 else 0.5 * attempt
+                    time.sleep(backoff)
+                    continue
+                raise last_error
 
             try:
                 raw_api_json = response.json()

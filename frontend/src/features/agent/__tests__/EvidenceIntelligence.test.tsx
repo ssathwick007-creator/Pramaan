@@ -307,7 +307,7 @@ describe("Phase 3.5 Evidence Intelligence UI & Source Navigation", () => {
     await user.click(screen.getByRole("button", { name: /New Thread/i }));
     const input = screen.getByLabelText("Ask Evidence Intelligence question");
     await user.type(input, "What is missing?");
-    await user.click(screen.getByRole("button", { name: /Ask Copilot/i }));
+    await user.click(screen.getByRole("button", { name: /Analyze/i }));
 
     expect(await screen.findByText("Gemini API key is not configured.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Retry Question" })).toBeInTheDocument();
@@ -514,9 +514,22 @@ describe("Phase 3.5 Evidence Intelligence UI & Source Navigation", () => {
             field_label: "Total Delivered Quantity",
             expected_value: "100",
             actual_value: "90",
+            difference_identified: "-10",
             explanation: "Challans document 90 units out of 100 ordered.",
             recommended_action: "Upload remaining challan or confirm partial supply.",
             target_url: "/documents/doc-dc1/review?page=1&field=total_delivered_quantity",
+          },
+        ],
+        missing_evidence_details: [
+          {
+            issue_key: "MISSING_DOC_GOODS_RECEIPT_NOTE",
+            title: "Missing Goods Receipt Note",
+            missing_or_incomplete: "No Goods Receipt Note uploaded.",
+            why_required: "Records buyer acceptance and inspected quantities.",
+            likely_document: "Goods Receipt Note",
+            suggested_action: "Upload GRN.",
+            requires_human_review: true,
+            citations: [],
           },
         ],
         action_links: [
@@ -527,6 +540,40 @@ describe("Phase 3.5 Evidence Intelligence UI & Source Navigation", () => {
             target_label: "Review Document",
             target_url: "/documents/doc-inv-1/review",
           },
+        ],
+        financial_impact: {
+          currency: "INR",
+          sufficient_evidence: true,
+          total_monetary_variance: "INR 5,000.00",
+          summary: "Confirmed monetary variance of INR 5,000.00 identified across primary totals.",
+          items: [
+            {
+              label: "Tax Invoice vs Purchase Order Total",
+              expected_amount: "INR 118,000.00",
+              actual_amount: "INR 123,000.00",
+              difference_amount: "+INR 5,000.00",
+              explanation: "Tax Invoice total exceeds the Purchase Order total.",
+            },
+          ],
+        },
+        final_assessment: {
+          classification: "Attention Required",
+          readiness_status: "Action required before payment follow-up",
+          reason: "Open pricing and delivery findings require confirmation.",
+          can_establish_readiness: false,
+        },
+        relevant_sections: [
+          "executive_summary",
+          "transaction_overview",
+          "evidence_assessment",
+          "key_findings",
+          "discrepancies",
+          "financial_impact",
+          "risk_assessment",
+          "recommended_actions",
+          "supporting_evidence",
+          "final_assessment",
+          "limitations",
         ],
         caveat: "AI explains verification rules; human review makes final decisions.",
         citations: [],
@@ -548,7 +595,7 @@ describe("Phase 3.5 Evidence Intelligence UI & Source Navigation", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText(/Context-Aware Copilot Ready/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Evidence Analysis Ready/i)).toBeInTheDocument();
     expect(screen.getByText("Summarize my evidence")).toBeInTheDocument();
     expect(screen.getByText("What documents are missing?")).toBeInTheDocument();
     expect(screen.getByText("Compare my purchase order and invoice")).toBeInTheDocument();
@@ -574,6 +621,13 @@ describe("Phase 3.5 Evidence Intelligence UI & Source Navigation", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Verified Supporting Evidence")).toBeInTheDocument();
     expect(screen.getByText("Partial delivery across 2 Delivery Challan(s)")).toBeInTheDocument();
+    expect(screen.getByText("-10")).toBeInTheDocument();
+    expect(screen.getByText("Verification Results")).toBeInTheDocument();
+    expect(screen.getByText("Financial Impact")).toBeInTheDocument();
+    expect(screen.getByText("Monetary Variance: INR 5,000.00")).toBeInTheDocument();
+    expect(screen.getByText("Tax Invoice vs Purchase Order Total")).toBeInTheDocument();
+    expect(screen.getByText("Missing Evidence")).toBeInTheDocument();
+    expect(screen.getByText(/Records buyer acceptance and inspected quantities\./i)).toBeInTheDocument();
 
     const actionLink = screen.getByRole("link", { name: /Inspect Tax Invoice Pricing/i });
     expect(actionLink).toHaveAttribute("href", "/documents/doc-inv-1/review");
@@ -708,7 +762,7 @@ describe("Phase 3.5 Evidence Intelligence UI & Source Navigation", () => {
     const select = screen.getByLabelText("Active Claim Case");
     await user.selectOptions(select, "txn-2");
 
-    expect(await screen.findByText(/Context-Aware Copilot Ready/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Evidence Analysis Ready/i)).toBeInTheDocument();
     expect(screen.queryByText("Secret details from Transaction 1")).not.toBeInTheDocument();
   });
 
@@ -925,7 +979,7 @@ describe("Phase 3.5 Evidence Intelligence UI & Source Navigation", () => {
       screen.getByRole("heading", { level: 1, name: "PRAMAAN Evidence Intelligence" }),
     ).toBeInTheDocument();
 
-    const submitBtn = screen.getByRole("button", { name: /Ask Copilot/i });
+    const submitBtn = screen.getByRole("button", { name: /Analyze/i });
     expect(submitBtn).toBeDisabled();
 
     const textarea = screen.getByLabelText("Ask Evidence Intelligence question");
@@ -939,10 +993,127 @@ describe("Phase 3.5 Evidence Intelligence UI & Source Navigation", () => {
     expect(await screen.findByText("Payment readiness: Not established")).toBeInTheDocument();
     expect(screen.getByText(/Required supporting evidence is unavailable/i)).toBeInTheDocument();
 
-    // Regenerate triggers another call for the same user question, and 503 displays AI unavailable notice
+    // Regenerate triggers another call with force_refresh=true and skips extra listAgentConversations reload
     await user.click(screen.getByRole("button", { name: "Regenerate response" }));
     expect(api.postAgentChat).toHaveBeenCalledTimes(2);
+    expect(api.postAgentChat).toHaveBeenLastCalledWith(
+      "txn-1",
+      expect.objectContaining({ force_refresh: true }),
+    );
+    expect(api.listAgentConversations).toHaveBeenCalledTimes(1);
     expect(await screen.findByText("AI provider temporarily unavailable")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Retry Question" })).toBeInTheDocument();
+  });
+
+  it("recovers cleanly when an unrecognized initialTransactionId (such as a document ID) is passed", async () => {
+    vi.mocked(api.getAgentSummary).mockResolvedValueOnce(makeSummary());
+    vi.mocked(api.listAgentConversations).mockResolvedValueOnce({
+      transaction_id: "txn-1",
+      conversations: [],
+    });
+
+    render(
+      <MemoryRouter>
+        <EvidenceIntelligencePage
+          variant="drawer"
+          initialTransactionId="doc-id-not-a-txn"
+          selectFirstTransaction
+        />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText(/Evidence Analysis Ready/i)).toBeInTheDocument();
+    expect(api.getAgentSummary).toHaveBeenLastCalledWith("txn-1");
+  });
+
+  it("expands and collapses only the conversation history section without losing messages, draft text, or surrounding controls", async () => {
+    const user = userEvent.setup({ delay: null });
+    vi.mocked(api.getAgentSummary).mockResolvedValueOnce(makeSummary());
+    vi.mocked(api.listAgentConversations).mockResolvedValueOnce({
+      transaction_id: "txn-1",
+      conversations: [
+        {
+          id: "conv-keep",
+          transaction_id: "txn-1",
+          title: "TXN-2026-101 Evidence Copilot",
+          created_at: "2026-10-16T09:00:00Z",
+          updated_at: "2026-10-16T09:00:05Z",
+          messages: [
+            {
+              id: "m-u1",
+              conversation_id: "conv-keep",
+              role: "user",
+              content: "Why is GRN marked missing?",
+              evidence_status: null,
+              stale_verification_flag: false,
+              confirmed_findings_summary: [],
+              missing_or_uncertain_notes: [],
+              recommended_next_steps: [],
+              caveat: null,
+              citations: [],
+              ai_provider: null,
+              ai_model: null,
+              created_at: "2026-10-16T09:00:00Z",
+            },
+            {
+              id: "m-a1",
+              conversation_id: "conv-keep",
+              role: "assistant",
+              content: "Buyer GRN has not been uploaded for this shipment.",
+              evidence_status: "insufficient_evidence",
+              response_mode: "analytical",
+              stale_verification_flag: false,
+              confirmed_findings_summary: [],
+              missing_or_uncertain_notes: [],
+              recommended_next_steps: ["Upload buyer-signed GRN."],
+              caveat: null,
+              citations: [],
+              ai_provider: "gemini",
+              ai_model: "gemini-2.5-flash",
+              created_at: "2026-10-16T09:00:05Z",
+            },
+          ],
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter>
+        <EvidenceIntelligencePage variant="drawer" initialTransactionId="txn-1" />
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByText("Buyer GRN has not been uploaded for this shipment."),
+    ).toBeInTheDocument();
+
+    const composer = screen.getByLabelText("Ask Evidence Intelligence question") as HTMLTextAreaElement;
+    await user.type(composer, "Draft follow-up note");
+
+    const expandBtn = screen.getByRole("button", { name: "Expand conversation" });
+    expect(expandBtn).toHaveAttribute("title", "Expand conversation");
+    await user.click(expandBtn);
+
+    const collapseBtn = screen.getByRole("button", { name: "Collapse conversation" });
+    expect(collapseBtn).toHaveAttribute("aria-pressed", "true");
+    expect(collapseBtn).toHaveAttribute("title", "Collapse conversation");
+
+    // Header, selector, tabs, New Thread, and composer all remain visible and state is preserved
+    expect(screen.getByRole("button", { name: /New Thread/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Summary & Gaps/i })).toBeInTheDocument();
+    expect(screen.getByText("Buyer GRN has not been uploaded for this shipment.")).toBeInTheDocument();
+    expect(
+      (screen.getByLabelText("Ask Evidence Intelligence question") as HTMLTextAreaElement).value,
+    ).toBe("Draft follow-up note");
+
+    await user.click(collapseBtn);
+    expect(screen.getByRole("button", { name: "Expand conversation" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(screen.getByText("Buyer GRN has not been uploaded for this shipment.")).toBeInTheDocument();
+    expect(
+      (screen.getByLabelText("Ask Evidence Intelligence question") as HTMLTextAreaElement).value,
+    ).toBe("Draft follow-up note");
   });
 });

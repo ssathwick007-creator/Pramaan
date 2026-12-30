@@ -9,11 +9,11 @@ export interface AuthSplitLayoutProps {
 export function AuthSplitLayout({ children }: AuthSplitLayoutProps) {
   return (
     <div className="min-h-dvh bg-[#F5F9FE] px-4 py-8 sm:px-6 lg:flex lg:items-center lg:justify-center lg:px-8">
-      <main className="mx-auto grid w-full max-w-5xl overflow-hidden rounded-3xl border border-[#E2EAF3] bg-white shadow-[0_16px_40px_rgba(37,99,235,0.08)] lg:grid-cols-[1.02fr_1fr]">
+      <main className="mx-auto grid w-full max-w-5xl overflow-hidden rounded-2xl border border-[#E2EAF3] bg-white shadow-[0_6px_20px_rgba(23,43,77,0.06)] lg:grid-cols-[1.02fr_1fr]">
         {/* Left Brand Panel */}
         <section
           aria-label="PRAMAAN brand overview"
-          className="relative flex flex-col justify-between border-b border-[#E2EAF3] bg-gradient-to-br from-[#EDF5FC] via-[#FFFFFF] to-[#DBEAFE]/70 p-8 text-[#172B4D] sm:p-10 lg:border-b-0 lg:border-r"
+          className="relative flex flex-col justify-between border-b border-[#E2EAF3] bg-[#EDF5FC]/70 p-8 text-[#172B4D] sm:p-10 lg:border-b-0 lg:border-r"
         >
           <div className="inline-flex items-center gap-3">
             <img

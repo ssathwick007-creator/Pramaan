@@ -384,7 +384,8 @@ class Phase37EndToEndValidationTests(unittest.TestCase):
         json_dl = client.get(f"/api/v1/transactions/{txn_id}/report/export?format=json")
         self.assertEqual(json_dl.status_code, 200)
         self.assertIn("attachment; filename=\"PRAMAAN-Dossier-", json_dl.headers["content-disposition"])
-        self.assertEqual(json_dl.json()["report_reference"], rpt_body["report_reference"])
+        self.assertTrue(json_dl.json()["report_reference"].startswith("RPT-TXN-2026-0001-"))
+        self.assertEqual(json_dl.json()["readiness_status"], rpt_body["readiness_status"])
 
         pdf_dl = client.get(f"/api/v1/transactions/{txn_id}/report/export?format=pdf")
         self.assertEqual(pdf_dl.status_code, 200)

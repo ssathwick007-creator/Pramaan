@@ -65,15 +65,65 @@
   white-space: nowrap !important;
 }
 
-/* Subtle sky-blue ledger dot-grid motif for header sections */
-.pramaan-evidence-grid {
-  background-image: radial-gradient(rgba(37, 99, 235, 0.06) 1px, transparent 1px);
-  background-size: 16px 16px;
-}
-
 /* Responsive container wrapper for tables */
 .pramaan-table-region {
   container-type: inline-size;
+}
+
+@container (width < 720px) {
+  .pramaan-responsive-table,
+  .pramaan-responsive-table tbody,
+  .pramaan-responsive-table tr,
+  .pramaan-responsive-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .pramaan-responsive-table thead {
+    display: none;
+  }
+
+  .pramaan-responsive-table tbody {
+    display: grid;
+    gap: 0.75rem;
+    padding: 0.75rem;
+    background-color: #f5f9fe;
+  }
+
+  .pramaan-responsive-table tr {
+    border: 1px solid #e2eaf3;
+    border-radius: 0.875rem;
+    background-color: #ffffff;
+    padding: 0.75rem 0.875rem;
+    box-shadow: 0 1px 2px rgba(23, 43, 77, 0.04);
+  }
+
+  .pramaan-responsive-table td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.425rem 0;
+    border-bottom: 1px solid #edf5fc;
+    text-align: right;
+  }
+
+  .pramaan-responsive-table td:last-child {
+    border-bottom: none;
+    padding-top: 0.625rem;
+    padding-bottom: 0;
+  }
+
+  .pramaan-responsive-table td::before {
+    content: attr(data-label);
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #64748b;
+    text-align: left;
+    flex-shrink: 0;
+  }
 }
 
 @keyframes slide-in-right {

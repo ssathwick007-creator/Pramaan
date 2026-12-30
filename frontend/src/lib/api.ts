@@ -18,19 +18,27 @@ import type {
   BusinessPublic,
   BusinessUpdatePayload,
   DocumentCategory,
+  DocumentComparisonResponse,
   DocumentDeleteResponse,
   DocumentDetailResponse,
   DocumentListParams,
   DocumentListResponse,
+  EvidenceRelationshipMapResponse,
   ExtractionRunDetailResponse,
   ExtractionRunListResponse,
   FieldReviewUpdatePayload,
+  FollowUpStatus,
   HealthResponse,
   LineItemReviewUpdatePayload,
   LoginPayload,
   LogoutResponse,
+  PaymentFollowUpCreatePayload,
+  PaymentFollowUpListResponse,
+  PaymentFollowUpPublic,
+  PaymentFollowUpUpdatePayload,
   ReadinessOverviewResponse,
   RegisterPayload,
+  RiskRadarResponse,
   TransactionCreatePayload,
   TransactionDashboardAnalyticsResponse,
   TransactionDetailResponse,
@@ -38,6 +46,7 @@ import type {
   TransactionListResponse,
   TransactionReadinessResponse,
   TransactionReportResponse,
+  TransactionTimelineResponse,
   TransactionUpdatePayload,
   VerificationOverviewResponse,
   VerificationRunDetailResponse,
@@ -298,6 +307,8 @@ function buildDocumentQuery(params: DocumentListParams): string {
   if (params.transaction_id) searchParams.set("transaction_id", params.transaction_id);
   if (params.category) searchParams.set("category", params.category);
   if (params.search?.trim()) searchParams.set("search", params.search.trim());
+  if (params.verification_status) searchParams.set("verification_status", params.verification_status);
+  if (params.quality_grade) searchParams.set("quality_grade", params.quality_grade);
   if (params.page) searchParams.set("page", String(params.page));
   if (params.page_size) searchParams.set("page_size", String(params.page_size));
   const query = searchParams.toString();
@@ -585,7 +596,12 @@ export function listAgentConversations(
 
 export function postAgentChat(
   transactionId: string,
-  payload: { question: string; conversation_id?: string | null; new_conversation?: boolean },
+  payload: {
+    question: string;
+    conversation_id?: string | null;
+    new_conversation?: boolean;
+    force_refresh?: boolean;
+  },
 ): Promise<AgentChatResponse> {
   return apiRequest<AgentChatResponse>(
     `/api/v1/transactions/${encodeURIComponent(transactionId)}/agent/chat`,
@@ -828,4 +844,95 @@ export function listAdminAuditLogs(params?: {
 
 export function getAdminSystemHealth(): Promise<AdminSystemHealthResponse> {
   return apiRequest<AdminSystemHealthResponse>("/api/v1/admin/system-health");
+}
+
+export function listBusinessFollowUps(params?: {
+  status?: FollowUpStatus;
+  limit?: number;
+}): Promise<PaymentFollowUpListResponse> {
+  const query = new URLSearchParams();
+  if (params?.status) query.set("status", params.status);
+  if (typeof params?.limit === "number") query.set("limit", String(params.limit));
+  const qs = query.toString();
+  return apiRequest<PaymentFollowUpListResponse>(`/api/v1/followups${qs ? `?${qs}` : ""}`);
+}
+
+export function listTransactionFollowUps(
+  transactionId: string,
+): Promise<PaymentFollowUpListResponse> {
+  return apiRequest<PaymentFollowUpListResponse>(
+    `/api/v1/transactions/${encodeURIComponent(transactionId)}/followups`,
+  );
+}
+
+export function createTransactionFollowUp(
+  transactionId: string,
+  payload: PaymentFollowUpCreatePayload,
+): Promise<PaymentFollowUpPublic> {
+  return apiRequest<PaymentFollowUpPublic>(
+    `/api/v1/transactions/${encodeURIComponent(transactionId)}/followups`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function updateTransactionFollowUp(
+  transactionId: string,
+  followupId: string,
+  payload: PaymentFollowUpUpdatePayload,
+): Promise<PaymentFollowUpPublic> {
+  return apiRequest<PaymentFollowUpPublic>(
+    `/api/v1/transactions/${encodeURIComponent(transactionId)}/followups/${encodeURIComponent(followupId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function deleteTransactionFollowUp(
+  transactionId: string,
+  followupId: string,
+): Promise<{ message: string }> {
+  return apiRequest<{ message: string }>(
+    `/api/v1/transactions/${encodeURIComponent(transactionId)}/followups/${encodeURIComponent(followupId)}`,
+    {
+      method: "DELETE",
+    },
+  );
+}
+
+export function getTransactionTimeline(
+  transactionId: string,
+): Promise<TransactionTimelineResponse> {
+  return apiRequest<TransactionTimelineResponse>(
+    `/api/v1/transactions/${encodeURIComponent(transactionId)}/timeline`,
+  );
+}
+
+export function getTransactionEvidenceMap(
+  transactionId: string,
+): Promise<EvidenceRelationshipMapResponse> {
+  return apiRequest<EvidenceRelationshipMapResponse>(
+    `/api/v1/transactions/${encodeURIComponent(transactionId)}/evidence-map`,
+  );
+}
+
+export function compareTransactionDocuments(
+  transactionId: string,
+  params?: { left_doc_id?: string; right_doc_id?: string },
+): Promise<DocumentComparisonResponse> {
+  const query = new URLSearchParams();
+  if (params?.left_doc_id) query.set("left_doc_id", params.left_doc_id);
+  if (params?.right_doc_id) query.set("right_doc_id", params.right_doc_id);
+  const qs = query.toString();
+  return apiRequest<DocumentComparisonResponse>(
+    `/api/v1/transactions/${encodeURIComponent(transactionId)}/compare${qs ? `?${qs}` : ""}`,
+  );
+}
+
+export function getRiskRadar(): Promise<RiskRadarResponse> {
+  return apiRequest<RiskRadarResponse>("/api/v1/transactions/risk-radar");
 }

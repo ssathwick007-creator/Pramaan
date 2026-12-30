@@ -11,7 +11,12 @@ import { GlobalHeaderControls } from "@/components/layout/GlobalHeaderControls";
 import { Badge, BrandMark, ProductIcon, type ProductIconName } from "@/components/ui";
 import { AgentLauncher } from "@/features/agent/AgentLauncher";
 import { useAuth } from "@/features/auth/AuthContext";
-import { fetchHealthStatus, getReadinessOverview } from "@/lib/api";
+import {
+  fetchHealthStatus,
+  getReadinessOverview,
+  getTransactionDashboardAnalytics,
+  listBusinessFollowUps,
+} from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useNotifications, type AppNotificationItem } from "@/lib/notifications";
 import type { HealthResponse } from "@/types/api";
@@ -142,9 +147,11 @@ function resolveRouteMeta(pathname: string): { titleKey: string; fallbackTitle: 
 
 function extractTransactionContext(pathname: string): string | null {
   const match = pathname.match(
-    /^\/(?:transactions|documents|verification|evidence-intelligence|readiness|reports)\/([^/]+)/,
+    /^\/(?:transactions|verification|evidence-intelligence|readiness|reports)\/([^/]+)/,
   );
-  return match?.[1] ?? null;
+  const candidate = match?.[1] ?? null;
+  if (!candidate || candidate === "new") return null;
+  return candidate;
 }
 
 export function AppShell() {
@@ -197,40 +204,86 @@ export function AppShell() {
     }
 
     let cancelled = false;
-    getReadinessOverview()
-      .then((res) => {
+    Promise.allSettled([
+      getReadinessOverview(),
+      listBusinessFollowUps({ status: "pending", limit: 20 }),
+      getTransactionDashboardAnalytics("30d"),
+    ])
+      .then(([readinessRes, followupsRes, analyticsRes]) => {
         if (cancelled) return;
         const generated: AppNotificationItem[] = [];
-        for (const item of res.items) {
-          if (item.verification_is_stale) {
+
+        if (followupsRes.status === "fulfilled") {
+          for (const fu of followupsRes.value.items) {
+            if (fu.is_overdue) {
+              generated.push({
+                id: `followup-overdue-${fu.id}-${fu.days_overdue}`,
+                title: `Overdue follow-up · ${fu.transaction_code}`,
+                description: `${fu.subject} (${fu.days_overdue}d overdue · ${fu.buyer_name}).`,
+                timestamp: fu.next_reminder_date ?? fu.followup_date,
+                tone: "error",
+                targetUrl: `/transactions/${fu.transaction_id}`,
+              });
+            } else if (fu.next_reminder_date) {
+              generated.push({
+                id: `followup-due-${fu.id}-${fu.next_reminder_date}`,
+                title: `Follow-up reminder · ${fu.transaction_code}`,
+                description: `${fu.subject} · Reminder ${fu.next_reminder_date} (${fu.buyer_name}).`,
+                timestamp: fu.next_reminder_date,
+                tone: "warning",
+                targetUrl: `/transactions/${fu.transaction_id}`,
+              });
+            }
+          }
+        }
+
+        if (analyticsRes.status === "fulfilled") {
+          const failedDocs = analyticsRes.value.document_processing.failed;
+          if (failedDocs > 0) {
             generated.push({
-              id: `stale-${item.transaction_id}-${item.assessed_at}`,
-              title: `Verification outdated · ${item.transaction_code}`,
-              description: `${item.buyer_name} documents changed after the last verification run.`,
-              timestamp: item.latest_recorded_at ?? item.assessed_at,
-              tone: "warning",
-              targetUrl: `/transactions/${item.transaction_id}`,
-            });
-          } else if (item.readiness_status === "ACTION_REQUIRED") {
-            generated.push({
-              id: `action-${item.transaction_id}-${item.discrepancy_count}`,
-              title: `Discrepancy requires review · ${item.transaction_code}`,
-              description: item.headline || `${item.discrepancy_count} finding(s) detected for ${item.buyer_name}.`,
-              timestamp: item.latest_recorded_at ?? item.assessed_at,
+              id: `docs-failed-${failedDocs}`,
+              title: `${failedDocs} document extraction${failedDocs === 1 ? "" : "s"} failed`,
+              description: "Review failed files in Document Centre or upload clearer scans.",
+              timestamp: new Date().toISOString(),
               tone: "error",
-              targetUrl: `/readiness/${item.transaction_id}`,
-            });
-          } else if (item.readiness_status === "INSUFFICIENT_INFORMATION") {
-            generated.push({
-              id: `missing-${item.transaction_id}-${item.missing_evidence_count}`,
-              title: `Missing evidence · ${item.transaction_code}`,
-              description: item.headline || `${item.missing_evidence_count} item(s) still missing for ${item.buyer_name}.`,
-              timestamp: item.latest_recorded_at ?? item.assessed_at,
-              tone: "info",
-              targetUrl: `/transactions/${item.transaction_id}`,
+              targetUrl: "/documents",
             });
           }
         }
+
+        if (readinessRes.status === "fulfilled") {
+          for (const item of readinessRes.value.items) {
+            if (item.verification_is_stale) {
+              generated.push({
+                id: `stale-${item.transaction_id}-${item.assessed_at}`,
+                title: `Verification outdated · ${item.transaction_code}`,
+                description: `${item.buyer_name} documents changed after the last verification run.`,
+                timestamp: item.latest_recorded_at ?? item.assessed_at,
+                tone: "warning",
+                targetUrl: `/transactions/${item.transaction_id}`,
+              });
+            } else if (item.readiness_status === "ACTION_REQUIRED") {
+              generated.push({
+                id: `action-${item.transaction_id}-${item.discrepancy_count}`,
+                title: `Discrepancy requires review · ${item.transaction_code}`,
+                description: item.headline || `${item.discrepancy_count} finding(s) detected for ${item.buyer_name}.`,
+                timestamp: item.latest_recorded_at ?? item.assessed_at,
+                tone: "error",
+                targetUrl: `/readiness/${item.transaction_id}`,
+              });
+            } else if (item.readiness_status === "INSUFFICIENT_INFORMATION") {
+              generated.push({
+                id: `missing-${item.transaction_id}-${item.missing_evidence_count}`,
+                title: `Missing evidence · ${item.transaction_code}`,
+                description: item.headline || `${item.missing_evidence_count} item(s) still missing for ${item.buyer_name}.`,
+                timestamp: item.latest_recorded_at ?? item.assessed_at,
+                tone: "info",
+                targetUrl: `/transactions/${item.transaction_id}`,
+              });
+            }
+          }
+        }
+
         setSourceNotifications(generated.slice(0, 15));
       })
       .catch(() => {

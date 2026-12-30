@@ -198,6 +198,7 @@ class AgentChatRequest(BaseModel):
     question: str = Field(min_length=2, max_length=1500)
     conversation_id: str | None = Field(default=None, max_length=36)
     new_conversation: bool = False
+    force_refresh: bool = False
 
     @field_validator("question")
     @classmethod
@@ -221,6 +222,7 @@ class AgentInlineFindingCard(BaseModel):
     field_label: str | None = None
     expected_value: str | None = None
     actual_value: str | None = None
+    difference_identified: str | None = None
     explanation: str
     recommended_action: str
     target_url: str | None = None
@@ -285,6 +287,7 @@ AgentSectionKey = Literal[
     "key_findings",
     "evidence_assessment",
     "discrepancies",
+    "financial_impact",
     "risk_assessment",
     "recommended_actions",
     "supporting_evidence",
@@ -293,9 +296,30 @@ AgentSectionKey = Literal[
 ]
 
 
+class AgentFinancialImpactItem(BaseModel):
+    """Single deterministic monetary discrepancy or exposure line."""
+
+    label: str
+    expected_amount: str | None = None
+    actual_amount: str | None = None
+    difference_amount: str
+    explanation: str
+
+
+class AgentFinancialImpact(BaseModel):
+    """Deterministic financial variance assessment computed from stored amounts only."""
+
+    currency: str
+    sufficient_evidence: bool
+    total_monetary_variance: str | None = None
+    summary: str
+    items: list[AgentFinancialImpactItem] = Field(default_factory=list)
+
+
 class AgentFinalAssessment(BaseModel):
     """Deterministic readiness assessment grounded strictly in verification rules."""
 
+    classification: Literal["Verified", "Attention Required", "Incomplete Evidence"] = "Incomplete Evidence"
     readiness_status: str
     reason: str
     can_establish_readiness: bool = False
@@ -352,10 +376,12 @@ class AgentMessagePublic(BaseModel):
     checklist_items: list[str] = Field(default_factory=list)
     transaction_snapshot: AgentTransactionSnapshot | None = None
     document_analyses: list[AgentDocumentAnalysisItem] = Field(default_factory=list)
+    financial_impact: AgentFinancialImpact | None = None
     risk_assessment: AgentRiskAssessment | None = None
     verification_conclusion: AgentVerificationConclusion | None = None
     comparison_rows: list[AgentComparisonRow] = Field(default_factory=list)
     finding_cards: list[AgentInlineFindingCard] = Field(default_factory=list)
+    missing_evidence_details: list[AgentMissingEvidenceItem] = Field(default_factory=list)
     action_links: list[AgentActionRecommendation] = Field(default_factory=list)
     final_assessment: AgentFinalAssessment | None = None
     relevant_sections: list[str] = Field(default_factory=list)

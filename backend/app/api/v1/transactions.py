@@ -5,6 +5,11 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_session_context, get_db, require_csrf
+from app.schemas.insights import (
+    DocumentComparisonResponse,
+    EvidenceRelationshipMapResponse,
+    RiskRadarResponse,
+)
 from app.schemas.transaction import (
     SortOrder,
     TransactionCreateRequest,
@@ -16,6 +21,11 @@ from app.schemas.transaction import (
     TransactionUpdateRequest,
 )
 from app.services.auth_service import SessionContext
+from app.services.insights_service import (
+    compare_transaction_documents,
+    get_business_risk_radar,
+    get_transaction_evidence_map,
+)
 from app.services.transaction_service import (
     archive_transaction,
     create_transaction,
@@ -87,6 +97,18 @@ def transaction_analytics_endpoint(
 
 
 @router.get(
+    "/risk-radar",
+    response_model=RiskRadarResponse,
+    summary="Portfolio-wide Evidence Risk Radar and Payment Delay Intelligence",
+)
+def business_risk_radar_endpoint(
+    ctx: SessionContext = Depends(get_current_session_context),
+    db: Session = Depends(get_db),
+) -> RiskRadarResponse:
+    return get_business_risk_radar(db, ctx)
+
+
+@router.get(
     "/{transaction_id}",
     response_model=TransactionDetailResponse,
     summary="Get transaction details and activity timeline",
@@ -97,6 +119,40 @@ def get_transaction_endpoint(
     db: Session = Depends(get_db),
 ) -> TransactionDetailResponse:
     return get_transaction_detail(db, ctx, transaction_id)
+
+
+@router.get(
+    "/{transaction_id}/evidence-map",
+    response_model=EvidenceRelationshipMapResponse,
+    summary="Interactive PO -> Invoice -> Delivery Challan -> GRN evidence relationship map",
+)
+def get_transaction_evidence_map_endpoint(
+    transaction_id: str,
+    ctx: SessionContext = Depends(get_current_session_context),
+    db: Session = Depends(get_db),
+) -> EvidenceRelationshipMapResponse:
+    return get_transaction_evidence_map(db, ctx, transaction_id)
+
+
+@router.get(
+    "/{transaction_id}/compare",
+    response_model=DocumentComparisonResponse,
+    summary="Side-by-side extracted field and line-item comparison for two documents",
+)
+def compare_transaction_documents_endpoint(
+    transaction_id: str,
+    left_doc_id: str | None = Query(default=None),
+    right_doc_id: str | None = Query(default=None),
+    ctx: SessionContext = Depends(get_current_session_context),
+    db: Session = Depends(get_db),
+) -> DocumentComparisonResponse:
+    return compare_transaction_documents(
+        db,
+        ctx,
+        transaction_id,
+        left_doc_id=left_doc_id,
+        right_doc_id=right_doc_id,
+    )
 
 
 @router.patch(

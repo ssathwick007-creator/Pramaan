@@ -102,6 +102,12 @@ class Transaction(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         cascade="all, delete-orphan",
         order_by="ReadinessAssessment.created_at.desc()",
     )
+    followups = relationship(
+        "PaymentFollowUp",
+        back_populates="transaction",
+        cascade="all, delete-orphan",
+        order_by="PaymentFollowUp.created_at.desc()",
+    )
 
 
 class TransactionActivity(UUIDPrimaryKeyMixin, Base):

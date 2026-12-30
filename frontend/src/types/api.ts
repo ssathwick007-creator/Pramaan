@@ -208,6 +208,12 @@ export interface DocumentProcessingBreakdown {
   not_extracted: number;
 }
 
+export interface CurrencyValueTotal {
+  currency: string;
+  total_amount: string;
+  transaction_count: number;
+}
+
 export interface TransactionDashboardAnalyticsResponse {
   range_key: AdminOverviewRange;
   total_claims: number;
@@ -218,6 +224,11 @@ export interface TransactionDashboardAnalyticsResponse {
   pending_claims: number;
   attention_claims: number;
   incomplete_claims?: number;
+  claimed_value_by_currency?: CurrencyValueTotal[];
+  overdue_claimed_amount_by_currency?: CurrencyValueTotal[];
+  evidence_completeness_pct?: number;
+  pending_followups_count?: number;
+  overdue_followups_count?: number;
   document_processing: DocumentProcessingBreakdown;
   activity_series: TransactionAnalyticsPoint[];
   recent_transactions: TransactionSummary[];
@@ -261,6 +272,23 @@ export interface DocumentActivityPublic {
   created_at: string;
 }
 
+export type DocumentQualityGrade =
+  | "good"
+  | "needs_review"
+  | "low_quality"
+  | "failed"
+  | "pending";
+
+export interface DocumentQualityAssessment {
+  grade: DocumentQualityGrade;
+  reasons: string[];
+  missing_mandatory_count: number;
+  low_confidence_count: number;
+  duplicate_in_other_transaction: boolean;
+  duplicate_transaction_code: string | null;
+  reupload_recommended: boolean;
+}
+
 export interface DocumentSummary {
   id: string;
   transaction_id: string;
@@ -281,6 +309,8 @@ export interface DocumentSummary {
   latest_extraction_status: string | null;
   latest_extraction_review_status: string | null;
   latest_extraction_confidence: number | null;
+  verification_status?: string | null;
+  quality_assessment?: DocumentQualityAssessment | null;
   created_at: string;
   updated_at: string;
 }
@@ -313,6 +343,8 @@ export interface DocumentListParams {
   transaction_id?: string;
   category?: DocumentCategory;
   search?: string;
+  verification_status?: string;
+  quality_grade?: string;
   page?: number;
   page_size?: number;
 }
@@ -727,6 +759,7 @@ export interface AgentInlineFindingCard {
   field_label: string | null;
   expected_value: string | null;
   actual_value: string | null;
+  difference_identified?: string | null;
   explanation: string;
   recommended_action: string;
   target_url: string | null;
@@ -740,13 +773,31 @@ export type AgentSectionKey =
   | "key_findings"
   | "evidence_assessment"
   | "discrepancies"
+  | "financial_impact"
   | "risk_assessment"
   | "recommended_actions"
   | "supporting_evidence"
   | "final_assessment"
   | "limitations";
 
+export interface AgentFinancialImpactItem {
+  label: string;
+  expected_amount: string | null;
+  actual_amount: string | null;
+  difference_amount: string;
+  explanation: string;
+}
+
+export interface AgentFinancialImpact {
+  currency: string;
+  sufficient_evidence: boolean;
+  total_monetary_variance: string | null;
+  summary: string;
+  items: AgentFinancialImpactItem[];
+}
+
 export interface AgentFinalAssessment {
+  classification?: "Verified" | "Attention Required" | "Incomplete Evidence";
   readiness_status: string;
   reason: string;
   can_establish_readiness: boolean;
@@ -803,6 +854,7 @@ export interface AgentMessagePublic {
   checklist_items?: string[];
   transaction_snapshot?: AgentTransactionSnapshot | null;
   document_analyses?: AgentDocumentAnalysisItem[];
+  financial_impact?: AgentFinancialImpact | null;
   risk_assessment?: AgentRiskAssessment | null;
   verification_conclusion?:
     | "Verified"
@@ -813,6 +865,7 @@ export interface AgentMessagePublic {
     | null;
   comparison_rows?: AgentComparisonRow[];
   finding_cards?: AgentInlineFindingCard[];
+  missing_evidence_details?: AgentMissingEvidenceItem[];
   action_links?: AgentActionRecommendation[];
   final_assessment?: AgentFinalAssessment | null;
   relevant_sections?: AgentSectionKey[];
@@ -1242,4 +1295,273 @@ export interface AdminSystemHealthResponse {
   performance_series?: AdminSystemPerformancePoint[];
   document_processing_series?: AdminDocProcessingPoint[];
   recent_failed_extractions: AdminActivityItem[];
+}
+
+export type FollowUpChannel = "email" | "phone" | "whatsapp" | "meeting" | "portal" | "other";
+export type FollowUpStatus = "pending" | "completed" | "cancelled";
+
+export interface PaymentFollowUpCreatePayload {
+  subject: string;
+  channel: FollowUpChannel;
+  contact_person?: string | null;
+  notes?: string | null;
+  followup_date: string;
+  next_reminder_date?: string | null;
+  status?: FollowUpStatus;
+}
+
+export interface PaymentFollowUpUpdatePayload {
+  subject?: string;
+  channel?: FollowUpChannel;
+  contact_person?: string | null;
+  notes?: string | null;
+  followup_date?: string;
+  next_reminder_date?: string | null;
+  status?: FollowUpStatus;
+}
+
+export interface PaymentFollowUpPublic {
+  id: string;
+  transaction_id: string;
+  transaction_code: string;
+  buyer_name: string;
+  subject: string;
+  channel: FollowUpChannel;
+  contact_person: string | null;
+  notes: string | null;
+  followup_date: string;
+  next_reminder_date: string | null;
+  status: FollowUpStatus;
+  is_overdue: boolean;
+  days_overdue: number;
+  completed_at: string | null;
+  created_by_name_snapshot: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PaymentFollowUpListResponse {
+  items: PaymentFollowUpPublic[];
+  total: number;
+  pending_count: number;
+  overdue_count: number;
+  completed_count: number;
+}
+
+export type TimelineEventCategory =
+  | "transaction"
+  | "document"
+  | "verification"
+  | "followup";
+
+export interface TransactionTimelineEventPublic {
+  id: string;
+  timestamp: string;
+  category: TimelineEventCategory;
+  event_type: string;
+  actor: string;
+  summary: string;
+  detail: string | null;
+  status_label: string | null;
+}
+
+export interface TransactionTimelineResponse {
+  transaction_id: string;
+  transaction_code: string;
+  events: TransactionTimelineEventPublic[];
+  total_events: number;
+}
+
+export type RiskRadarCategoryKey =
+  | "missing_documents"
+  | "quantity_mismatch"
+  | "price_amount_mismatch"
+  | "tax_inconsistency"
+  | "identity_mismatch"
+  | "date_chronology"
+  | "uncertain_extraction"
+  | "unresolved_verification";
+
+export type RiskSeverity = "critical" | "high" | "medium" | "low";
+
+export interface EvidenceMapDocItem {
+  document_id: string;
+  title: string;
+  filename: string;
+  extraction_status: string | null;
+  review_status: string | null;
+  confidence: number | null;
+  version_number: number;
+}
+
+export interface EvidenceMapNode {
+  stage_key: "purchase_order" | "tax_invoice" | "delivery_challan" | "goods_receipt_note";
+  label: string;
+  status: "verified" | "mismatch" | "warning" | "missing" | "unextracted" | "unverified";
+  document_count: number;
+  extracted_count: number;
+  open_issues_count: number;
+  document_number: string | null;
+  document_date: string | null;
+  reference_number: string | null;
+  party_name: string | null;
+  grand_total: string | null;
+  line_item_count: number;
+  documents: EvidenceMapDocItem[];
+}
+
+export interface EvidenceMapFindingRef {
+  rule_code: string;
+  status: string;
+  severity: string;
+  title: string;
+  expected_value: string | null;
+  actual_value: string | null;
+  explanation: string;
+  recommended_action: string;
+}
+
+export interface EvidenceMapEdge {
+  edge_id: string;
+  source_stage: string;
+  target_stage: string;
+  label: string;
+  status: "verified" | "mismatch" | "warning" | "missing" | "unverified";
+  shared_identifiers: string[];
+  comparison_summary: string;
+  left_doc_id: string | null;
+  right_doc_id: string | null;
+  findings: EvidenceMapFindingRef[];
+}
+
+export interface EvidenceRelationshipMapResponse {
+  transaction_id: string;
+  transaction_code: string;
+  transaction_title: string;
+  buyer_name: string;
+  claimed_amount: string;
+  currency: string;
+  po_number: string;
+  invoice_number: string;
+  latest_verification_status: string | null;
+  verification_is_stale: boolean;
+  summary_headline: string;
+  nodes: EvidenceMapNode[];
+  edges: EvidenceMapEdge[];
+}
+
+export interface DocumentComparisonOption {
+  document_id: string;
+  category: string;
+  category_label: string;
+  title: string;
+  original_filename: string;
+  extraction_status: string | null;
+  review_status: string | null;
+  overall_confidence: number | null;
+}
+
+export interface DocumentComparisonSide {
+  value: string | null;
+  confidence: number | null;
+  review_status: string | null;
+  source_page: number | null;
+  is_uncertain: boolean;
+}
+
+export interface DocumentComparisonFieldRow {
+  field_key: string;
+  field_label: string;
+  status: "match" | "mismatch" | "missing_left" | "missing_right" | "both_missing" | "uncertain";
+  left: DocumentComparisonSide;
+  right: DocumentComparisonSide;
+  note: string | null;
+}
+
+export interface DocumentComparisonLineRow {
+  line_key: string;
+  product_code: string | null;
+  description: string | null;
+  left_qty: string | null;
+  left_unit_price: string | null;
+  left_amount: string | null;
+  right_qty: string | null;
+  right_unit_price: string | null;
+  right_amount: string | null;
+  status: "match" | "mismatch" | "missing_left" | "missing_right" | "uncertain";
+  note: string | null;
+}
+
+export interface DocumentComparisonResponse {
+  transaction_id: string;
+  transaction_code: string;
+  available_documents: DocumentComparisonOption[];
+  left_document: DocumentComparisonOption | null;
+  right_document: DocumentComparisonOption | null;
+  summary: string;
+  matched_fields_count: number;
+  mismatched_fields_count: number;
+  missing_fields_count: number;
+  uncertain_fields_count: number;
+  field_rows: DocumentComparisonFieldRow[];
+  line_rows: DocumentComparisonLineRow[];
+}
+
+export interface RiskRadarCategorySummary {
+  category: RiskRadarCategoryKey;
+  label: string;
+  issue_count: number;
+  affected_transactions_count: number;
+  highest_severity: RiskSeverity;
+}
+
+export interface RiskRadarFindingItem {
+  risk_id: string;
+  category: RiskRadarCategoryKey;
+  category_label: string;
+  severity: RiskSeverity;
+  transaction_id: string;
+  transaction_code: string;
+  transaction_title: string;
+  buyer_name: string;
+  claimed_amount: string;
+  currency: string;
+  title: string;
+  evidence_detail: string;
+  suggested_resolution: string;
+  target_url: string;
+}
+
+export interface PaymentDelayBlockerItem {
+  transaction_id: string;
+  transaction_code: string;
+  transaction_title: string;
+  buyer_name: string;
+  claimed_amount: string;
+  currency: string;
+  payment_due_date: string | null;
+  days_past_due: number;
+  pending_followups_count: number;
+  overdue_followups_count: number;
+  discrepancy_count: number;
+  missing_docs_count: number;
+  uncertain_count: number;
+  severity: RiskSeverity;
+  blocker_reasons: string[];
+  explanation: string;
+  recommended_action: string;
+  target_url: string;
+}
+
+export interface RiskRadarResponse {
+  total_open_transactions: number;
+  transactions_at_risk: number;
+  total_risk_signals: number;
+  critical_or_high_count: number;
+  overdue_claims_count: number;
+  category_breakdown: RiskRadarCategorySummary[];
+  risk_items: RiskRadarFindingItem[];
+  payment_delay_blockers: PaymentDelayBlockerItem[];
+  generated_at: string;
+  disclaimer: string;
 }
